@@ -40,3 +40,4 @@
 - Onsite card bookings use separate terms request/confirmation fields and locked RPCs; confirmation never changes payment, and only terminal attestation completes it. Existing notification triggers dedupe requests by company/estimate.
 - Subscription price lives only in subscription-price.ts; each payapp order stores its consented amount, notices match that order, and new registrations refuse non-current amounts, so price changes never re-bill old consents.
 - Money/quantity inputs use formatThousands/parseThousands with onFormatted (display commas, stored digits).
+- Route distance/duration use route-fields.ts (routeManualKey marks owner-entered values per coordinates so late auto-routing never overwrites them); customer and staff links overlay them from the latest estimate_drafts payload via route-latest.server.ts, because final saves do not rewrite terms snapshots.

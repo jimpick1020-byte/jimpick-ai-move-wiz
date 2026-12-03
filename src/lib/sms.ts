@@ -49,8 +49,8 @@ export interface EstimateSmsInput {
   moveType: string;
   fromAddress: string;
   toAddress: string;
-  distanceKm: number;
-  durationMin: number;
+  distanceKm: number | null;
+  durationMin: number | null;
   workEnv: string;
   /** 출발지·도착지 작업 조건 (층수 · 엘리베이터 · 사다리차) */
   fromEnvText?: string;
@@ -87,7 +87,7 @@ export function buildEstimateMessage(e: EstimateSmsInput): string {
     `🚚 ${e.moveType}`,
     `출발: ${e.fromAddress}`,
     `도착: ${e.toAddress}`,
-    `실거리 ${e.distanceKm}km${e.durationMin ? ` · 약 ${e.durationMin}분` : ""}`,
+    `실거리 ${e.distanceKm == null ? "-" : `${e.distanceKm}km`}${e.durationMin != null ? ` · 약 ${e.durationMin}분` : ""}`,
     e.fromEnvText || e.toEnvText
       ? `출발 ${e.fromEnvText || `${e.fromFloor}층`} → 도착 ${e.toEnvText || `${e.toFloor}층`}`
       : `${e.workEnv} · ${e.fromFloor}층→${e.toFloor}층`,
