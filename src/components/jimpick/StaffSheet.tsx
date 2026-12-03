@@ -1,3 +1,4 @@
+import { routeDistance, routeDuration, routeDistanceText, routeDurationText } from "@/lib/route-fields";
 /**
  * 직원 업무용 화면 — 카카오톡으로 받은 보안 링크로 열립니다.
  * 금액·계좌·약관은 없습니다. 현장에서 필요한 정보만 담습니다.
@@ -155,11 +156,11 @@ export function StaffSheetView({ state }: { state: { loading: boolean; error?: s
               </div>
             </div>
 
-            {(state.snap.moveTime || state.snap.distanceKm > 0) && (
+            {(state.snap.moveTime || routeDistance(state.snap) != null || routeDuration(state.snap) != null) && (
               <div className="grid grid-cols-3 divide-x divide-[#E5E7EB] rounded-[20px] bg-white shadow-[0_1px_3px_rgba(16,24,40,0.06)]">
                 <Stat icon={<Clock className="h-5 w-5" />} label="시작 시간" value={state.snap.moveTime || "-"} />
-                <Stat icon={<Navigation className="h-5 w-5" />} label="이동 거리" value={state.snap.distanceKm ? `${state.snap.distanceKm}km` : "-"} />
-                <Stat icon={<Timer className="h-5 w-5" />} label="예상 이동시간" value={state.snap.durationMin ? `${state.snap.durationMin}분` : "-"} />
+                <Stat icon={<Navigation className="h-5 w-5" />} label="이동 거리" value={routeDistanceText(state.snap)} />
+                <Stat icon={<Timer className="h-5 w-5" />} label="예상 이동시간" value={routeDurationText(state.snap)} />
               </div>
             )}
 

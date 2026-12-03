@@ -51,6 +51,8 @@ export interface StaffSheetSnapshot {
   kitchenStaff?: number;
   distanceKm: number;
   durationMin: number;
+  routeManualKey?: string | null;
+  routeManual?: boolean;
   /** 추가 작업 (켠 것만, 금액 없이 이름만) */
   extraWork: string[];
   extraWorkItems?: { id: string; name: string; separate: boolean }[];
@@ -121,8 +123,8 @@ export function buildStaffKakaoLines(v: StaffKakaoInput): string[] {
   add("출발지 조건", v.fromEnv);
   add("도착지", v.toAddress);
   add("도착지 조건", v.toEnv);
-  if (v.distanceKm && v.distanceKm > 0) add("이동 거리", `${v.distanceKm}km`);
-  if (v.durationMin && v.durationMin > 0) add("예상 시간", `약 ${v.durationMin}분`);
+  if (typeof v.distanceKm === "number" && v.distanceKm >= 0) add("이동 거리", `${v.distanceKm}km`);
+  if (typeof v.durationMin === "number" && v.durationMin >= 0) add("예상 시간", `약 ${v.durationMin}분`);
   add("차량", v.truckText);
   add("사다리차", v.ladderText);
   const staff = [

@@ -227,5 +227,9 @@ export const openStaffShare = createServerFn({ method: "POST" })
         snapshot = { ...snapshot, [`${side}X`]: sx, [`${side}Y`]: sy };
       }
     }
+    // 견적서 수정·견적 완료로 갱신된 최신 저장본의 이동 거리·예상 이동시간을 씁니다 (예전 링크 포함).
+    const { latestSavedRoute } = await import("./route-latest.server");
+    const route = await latestSavedRoute(row.company_id, row.estimate_id);
+    if (route) snapshot = { ...snapshot, ...route, distanceKm: route.distanceKm ?? snapshot.distanceKm, durationMin: route.durationMin ?? snapshot.durationMin };
     return { ok: true, expiresAt: row.expires_at, snapshot };
   });

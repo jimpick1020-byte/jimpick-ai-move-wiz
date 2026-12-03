@@ -274,6 +274,10 @@ export const getTermsLink = createServerFn({ method: "POST" })
           // 이사일이 바뀌면 견적서 원본(스냅샷)도 새 날짜로 맞춰 보여 줍니다.
           if (latestDate) snap.draft["moveDate"] = latestDate;
           snap.draft["deposit"] = calcDeposit(money.total);
+          // 이동 거리·예상 이동시간은 최신 저장본 값을 씁니다 (업체·작업자 화면과 같은 값).
+          const { latestSavedRoute } = await import("./route-latest.server");
+          const route = await latestSavedRoute(String((row as { user_id?: string }).user_id ?? ""), String((row as { estimate_id?: string }).estimate_id ?? ""));
+          if (route) Object.assign(snap.draft, route);
           snapshot = JSON.stringify(snap);
         }
       } catch {

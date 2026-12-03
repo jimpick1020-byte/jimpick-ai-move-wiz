@@ -1,3 +1,4 @@
+import { routeDistanceText } from "@/lib/route-fields";
 import { Button } from "@/components/ui/button";
 import { CardReservationChoice } from "./CardReservation";
 import { TmapAddress } from "./TmapAddress";
@@ -826,7 +827,7 @@ function SharePageContent() {
               </div>
             </div>
             <div className="text-[#6B7280]">
-              거리 {estimate.distanceKm}km ·{" "}
+              거리 {routeDistanceText(estimate)} ·{" "}
               {workConditionSummary(estimate)
                 .split(LADDER_SEPARATE_TEXT)
                 .map((part, i, arr) => (

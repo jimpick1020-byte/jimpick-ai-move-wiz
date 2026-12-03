@@ -144,6 +144,7 @@ import { tap } from "@/lib/feedback";
 import { KakaoMap } from "./KakaoMap";
 import { searchAddress, getRoute, type KakaoPlace } from "@/lib/kakao.functions";
 import { intakeLinkToken } from "@/lib/intake-link-token";
+import { isRouteManual, routeCoordKey, routeDistance, routeDuration, routeDistanceText, routeDurationText } from "@/lib/route-fields";
 import { resendManagerNotice, estimateSmsText, type EdgeSmsResult } from "@/lib/sms.edge";
 import { intakeSmsHref } from "@/lib/intake-sms";
 import { hasSession, signIn } from "@/lib/auth";
@@ -1651,6 +1652,8 @@ export function Step2() {
       return;
     }
     let cancelled = false;
+    // 직접 입력한 거리·시간은 같은 주소인 동안 자동 계산 결과로 덮어쓰지 않습니다 (지도 경로만 그립니다).
+    const manual = isRouteManual(draft);
     setRouting(true);
     setRouteError(null);
     setPath(null);
@@ -1660,15 +1663,15 @@ export function Step2() {
         if (cancelled) return;
         if (!res.ok || !res.distanceKm) {
           // 실패 시 직선거리를 정상 거리처럼 표시하지 않습니다.
-          updateDraft({ distanceKm: 0, durationMin: 0 });
+          if (!manual) updateDraft({ distanceKm: 0, durationMin: 0 });
           setRouteError(res.error ?? "도로 경로를 계산할 수 없습니다. 주소를 다시 확인해 주세요.");
           return;
         }
         setPath(res.path.length > 1 ? res.path : null);
-        updateDraft({ distanceKm: res.distanceKm, durationMin: res.durationMin });
+        if (!manual) updateDraft({ distanceKm: res.distanceKm, durationMin: res.durationMin });
       } catch {
         if (!cancelled) {
-          updateDraft({ distanceKm: 0, durationMin: 0 });
+          if (!manual) updateDraft({ distanceKm: 0, durationMin: 0 });
           setRouteError("도로 경로를 계산할 수 없습니다. 주소를 다시 확인해 주세요.");
         }
       } finally {
@@ -1764,8 +1767,8 @@ export function Step2() {
                   <div className="text-lg font-bold leading-7">
                     {routing
                       ? "계산 중..."
-                      : from && to && draft.distanceKm
-                        ? `${draft.distanceKm} km`
+                      : from && to && routeDistance(draft) != null
+                        ? `${routeDistance(draft)} km`
                         : "-"}
                   </div>
                 </div>
@@ -1774,8 +1777,8 @@ export function Step2() {
                   <div className="text-lg font-bold leading-7">
                     {routing
                       ? "계산 중..."
-                      : from && to && draft.durationMin
-                        ? `${draft.durationMin} 분`
+                      : from && to && routeDuration(draft) != null
+                        ? `${routeDuration(draft)} 분`
                         : "-"}
                   </div>
                 </div>
@@ -5693,7 +5696,9 @@ export function Result() {
     if (sheetSaveLock.current) throw new Error('저장 중입니다. 잠시 후 다시 시도해 주세요.');
     sheetSaveLock.current = true;
     try {
-      const next = editedSheet(sheetDraftRef.current, patch);
+      const routeEdited = "distanceKm" in patch || "durationMin" in patch;
+      const merged = { ...sheetDraftRef.current, ...patch };
+      const next = editedSheet(sheetDraftRef.current, routeEdited ? { ...patch, routeManualKey: routeCoordKey(merged) } : patch);
       const revision = nextRevision();
       const saved = await persistSheetDraft({ data: { estimateId: next.id, payload: JSON.stringify(next), revision } });
       const committed = JSON.parse(saved.payload) as Estimate;
@@ -5833,6 +5838,7 @@ export function Result() {
       .join(" · "),
     distanceKm: draft.distanceKm ?? 0,
     durationMin: draft.durationMin ?? 0,
+    routeManualKey: draft.routeManualKey ?? null,
     ...staffSheetDetails(draft, sheetRooms),
     note: [draft.memo, draft.sheetNote].filter(Boolean).join("\n"),
     staffName: draft.staffName ?? "",
@@ -5851,8 +5857,8 @@ export function Result() {
       fromEnv: sideConditionText(draft, "from"),
       toAddress: `${draft.toAddress ?? ""} ${draft.toDetail ?? ""}`.trim(),
       toEnv: sideConditionText(draft, "to"),
-      distanceKm: draft.distanceKm ?? 0,
-      durationMin: draft.durationMin ?? 0,
+      distanceKm: routeDistance(draft) ?? undefined,
+      durationMin: routeDuration(draft) ?? undefined,
       truckText: [
         draft.truck5t > 0 ? `5톤 트럭 ${draft.truck5t}대` : "",
         draft.truck1t > 0 ? `1톤 트럭 ${draft.truck1t}대` : "",
@@ -5936,11 +5942,12 @@ export function Result() {
         toast.error(r.error ?? "공유하지 못했습니다");
         return;
       }
+      // 실제 전송 여부는 알 수 없으므로 「공유 화면 열림」으로만 기록합니다.
       await markStaffShareShared({ data: { estimateId: draft.id, shareMethod: r.method } });
       setStaffShareOpen(false);
       toast.success(
         r.method === "kakao"
-          ? "카카오톡 공유창을 열었습니다"
+          ? "카카오톡 공유 화면 열림"
           : r.method === "web_share"
             ? "공유창을 열었습니다"
             : "직원용 링크를 복사했습니다",
@@ -6178,7 +6185,7 @@ export function Result() {
                 <TextInput
                   type="number"
                   value={draft.distanceKm}
-                  onChange={(e) => updateDraft({ distanceKm: Number(e.target.value) || 0 })}
+                  onChange={(e) => updateDraft({ distanceKm: Math.max(0, Number(e.target.value) || 0), routeManualKey: routeCoordKey(draft) })}
                 />
               </Field>
               <div className="grid grid-cols-3 gap-2">
@@ -6224,8 +6231,8 @@ export function Result() {
                     도착: {draft.toAddress} {draft.toDetail}
                   </TmapAddress>
                   <div>
-                    실거리 {draft.distanceKm}km
-                    {draft.durationMin ? ` · 약 ${draft.durationMin}분` : ""} ·{" "}
+                    실거리 {routeDistanceText(draft)}
+                    {routeDuration(draft) != null ? ` · 약 ${routeDuration(draft)}분` : ""} ·{" "}
                     {workConditionSummary(draft)}
                   </div>
                 </>
@@ -6277,6 +6284,8 @@ export function Result() {
         {staffShareOpen && (
           <StaffSendScreen
             date={formatMoveDateTime(draft.moveDate, draft.moveTime)}
+            preview={{ moveDate: draft.moveDate, moveTime: draft.moveTime, distance: routeDistanceText(draft), duration: routeDurationText(draft) }}
+            link={staffPreparedUrl}
             customer={draft.customerName}
             from={`${draft.fromAddress} ${draft.fromDetail}`.trim()}
             to={`${draft.toAddress} ${draft.toDetail}`.trim()}

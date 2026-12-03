@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import type { Estimate } from '@/lib/jimpick';
 import { formatThousands, onFormatted, parseThousands } from '@/lib/format-input';
 
-export type SheetField = { key: keyof Estimate; label: string; type?: 'text' | 'number' | 'date' | 'time'; choices?: string[] };
+export type SheetField = { key: keyof Estimate; label: string; type?: 'text' | 'number' | 'decimal' | 'date' | 'time'; choices?: string[] };
 
 export function SheetInlineEdit({ children, fields, draft, onSave, label }: {
   children: ReactNode; fields: SheetField[]; draft: Estimate;
@@ -28,8 +28,9 @@ export function SheetInlineEdit({ children, fields, draft, onSave, label }: {
       if (value === String(draft[f.key] ?? '').trim()) continue;
       if (!value && (f.key === 'totalOverride' || f.key === 'transportOverride')) { patch[f.key] = null; continue; }
       if (f.key === 'customerName' && !value) { setError('고객 이름을 입력해 주세요.'); return; }
+      if (f.type === 'decimal' && (!value || !/^\d+(\.\d{1,2})?$/.test(value))) { setError('0 이상의 숫자를 입력해 주세요. (소수점 둘째 자리까지)'); return; }
       if (f.type === 'number' && (!value || !Number.isFinite(Number(value)) || Number(value) < 0)) { setError('0 이상의 숫자를 입력해 주세요.'); return; }
-      patch[f.key] = f.type === 'number' ? Number(value) : value;
+      patch[f.key] = f.type === 'number' || f.type === 'decimal' ? Number(value) : value;
     }
     setBusy(true); setError('');
     try { await onSave(patch as Partial<Estimate>); setValues(null); }
@@ -38,6 +39,7 @@ export function SheetInlineEdit({ children, fields, draft, onSave, label }: {
   }}>
     {fields.map(f => <label key={f.key} className="block text-sm text-foreground">{f.label}
       {f.choices ? <select aria-label={f.label} disabled={busy} value={values[f.key]} onChange={e => setValues({ ...values, [f.key]: e.target.value })} className="w-full rounded-md border border-input bg-card p-2">{f.choices.map(v => <option key={v}>{v}</option>)}</select> :
+      f.type === 'decimal' ? <input aria-label={f.label} disabled={busy} type="text" inputMode="decimal" autoComplete="off" value={values[f.key] ?? ''} onChange={e => setValues(cur => cur && ({ ...cur, [f.key]: e.target.value.replace(/[^0-9.]/g, '') }))} className="w-full min-w-0 rounded-md border border-input bg-card p-2 text-base text-foreground tabular-nums" /> :
       f.type === 'number' ? <input aria-label={f.label} disabled={busy} type="text" inputMode="numeric" autoComplete="off" value={formatThousands(values[f.key] ?? '')} onChange={e => onFormatted(e, formatThousands, v => setValues(cur => cur && ({ ...cur, [f.key]: parseThousands(v) })))} className="w-full min-w-0 rounded-md border border-input bg-card p-2 text-base text-foreground tabular-nums" /> :
       <input aria-label={f.label} disabled={busy} type={f.type || 'text'} value={values[f.key]} onChange={e => setValues({ ...values, [f.key]: e.target.value })} className="w-full min-w-0 rounded-md border border-input bg-card p-2 text-base text-foreground" />}
     </label>)}

@@ -1,3 +1,4 @@
+import { routeDistanceText, routeDurationText } from "@/lib/route-fields";
 import { activeHouseOf, houseLabel } from "@/lib/house-workspace";
 /**
  * 짐픽 이사 견적서 (사장님 화면 · 고객 화면 공용).
@@ -387,7 +388,7 @@ export const EstimateSheet = forwardRef<HTMLDivElement, EstimateSheetProps>(func
         </div>
 
         {/* 시작 시간 · 이동 거리 · 예상 이동시간 */}
-        {inline("시작 시간·이동 거리", [field("moveTime", "시작 시간", "text"), field("distanceKm", "이동 거리 (km)", "number"), field("durationMin", "예상 이동시간 (분)", "number")], (
+        {inline("시작 시간·이동 거리", [field("moveTime", "시작 시간", "text"), field("distanceKm", "이동 거리 (km)", "decimal"), field("durationMin", "예상 이동시간 (분)", "number")], (
 <div className="flex divide-x divide-[#E5E7EB] rounded-[14px] bg-white shadow-[0_2px_10px_rgba(17,24,39,0.06)]">
           <Stat
             icon={<Clock className="h-[19px] w-[19px]" strokeWidth={2} />}
@@ -398,14 +399,14 @@ export const EstimateSheet = forwardRef<HTMLDivElement, EstimateSheetProps>(func
             <Stat
               icon={<Route className="h-[19px] w-[19px]" strokeWidth={2} />}
               label="이동 거리"
-              value={draft.distanceKm ? `${draft.distanceKm}km` : "미정"}
+              value={routeDistanceText(draft, "미정")}
             />
           )}
           {hasDest && (
             <Stat
               icon={<Timer className="h-[19px] w-[19px]" strokeWidth={2} />}
               label="예상 이동시간"
-              value={draft.durationMin ? `${draft.durationMin}분` : "미정"}
+              value={routeDurationText(draft, "미정")}
             />
           )}
         </div>

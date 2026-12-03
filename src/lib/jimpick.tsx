@@ -119,6 +119,8 @@ export interface Estimate {
   toY?: number | null;
   distanceKm: number;
   durationMin: number;
+  /** 이동 거리·시간을 직접 입력했을 때의 좌표 키 (route-fields.ts) */
+  routeManualKey?: string | null;
   /** @deprecated 출발지·도착지 공용 작업환경(구 데이터 호환용). 새 코드는 fromEnv/toEnv 를 씁니다. */
   workEnv: WorkEnv;
   /**
