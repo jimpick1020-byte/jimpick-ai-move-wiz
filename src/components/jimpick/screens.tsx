@@ -143,6 +143,7 @@ import { setIntakeVisit, type IntakeRow } from "@/lib/intake.functions";
 import { tap } from "@/lib/feedback";
 import { KakaoMap } from "./KakaoMap";
 import { searchAddress, getRoute, type KakaoPlace } from "@/lib/kakao.functions";
+import { intakeLinkToken } from "@/lib/intake-link-token";
 import { resendManagerNotice, estimateSmsText, type EdgeSmsResult } from "@/lib/sms.edge";
 import { intakeSmsHref } from "@/lib/intake-sms";
 import { hasSession, signIn } from "@/lib/auth";
@@ -1498,7 +1499,7 @@ function AddressSearch({
     setLoading(true);
     setOpen(true);
     try {
-      const res = await searchAddress({ data: { query: term } });
+      const res = await searchAddress({ data: { query: term, intakeToken: intakeLinkToken() } });
       if (res.error && !silent) toast.error(res.error);
       setResults(res.places);
       if (!res.error && res.places.length === 0 && !silent) toast.info("검색 결과가 없습니다");
@@ -1614,7 +1615,7 @@ export function Step2() {
       const base = addr.replace(/\s*\(.*?\)\s*/g, " ").trim();
       if (!base || geoTried.current[`${side}:${base}`]) continue;
       geoTried.current[`${side}:${base}`] = true;
-      searchAddress({ data: { query: base.slice(0, 100) } })
+      searchAddress({ data: { query: base.slice(0, 100), intakeToken: intakeLinkToken() } })
         .then((res) => {
           const p = res.places?.find((x) => Number.isFinite(x.x) && Number.isFinite(x.y) && x.x && x.y);
           if (!p) return;
@@ -1655,7 +1656,7 @@ export function Step2() {
     setPath(null);
     (async () => {
       try {
-        const res = await getRoute({ data: { originX: from.x, originY: from.y, destX: to.x, destY: to.y } });
+        const res = await getRoute({ data: { originX: from.x, originY: from.y, destX: to.x, destY: to.y, intakeToken: intakeLinkToken() } });
         if (cancelled) return;
         if (!res.ok || !res.distanceKm) {
           // 실패 시 직선거리를 정상 거리처럼 표시하지 않습니다.

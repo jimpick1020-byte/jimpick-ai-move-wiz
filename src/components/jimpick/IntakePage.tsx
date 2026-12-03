@@ -10,6 +10,7 @@ import { MobileShell, TopBar, BottomButtonBar, PrimaryButton } from "./ui";
 import { CustomerFlowProvider, type Estimate, type Screen } from "@/lib/jimpick";
 import { InAppBrowserNotice, useForceLightPage } from "./InAppBrowserNotice";
 import { intakeToEstimate, estimateToIntake } from "@/lib/intake-estimate-adapter";
+import { setIntakeLinkToken } from "@/lib/intake-link-token";
 import { registerCustomIcons } from "@/lib/jimpick-icon3d";
 import { openIntake, saveIntakeProgress, submitIntake, type IntakeOpen } from "@/lib/intake.functions";
 import type { IntakeForm } from "@/lib/intake";
@@ -29,6 +30,10 @@ export function IntakePage({ token }: { token: string }) {
   const [err, setErr] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  // 로그인 없는 고객도 이 링크로 주소 검색·길찾기를 쓸 수 있게 토큰을 알려 둡니다.
+  setIntakeLinkToken(token);
+  useEffect(() => { setIntakeLinkToken(token); return () => setIntakeLinkToken(undefined); }, [token]);
 
   // Renew private image links before expiry without replacing the customer's unsaved form.
   useEffect(() => {

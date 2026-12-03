@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { kakaoErrorMessage, searchOsm, type KakaoPlace } from "./kakao.server";
 
 /** 카카오 로컬 API 응답 한 건 (필요한 항목만) */
@@ -23,9 +22,10 @@ export const getKakaoJsKey = createServerFn({ method: "GET" }).handler(async () 
 
 /** 주소·장소 검색 (카카오 로컬 API, 실패 시 OSM 대체) */
 export const searchAddress = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ query: z.string().min(1).max(100) }).parse(d))
+  .inputValidator((d: unknown) => z.object({ query: z.string().min(1).max(100), intakeToken: z.string().max(64).optional() }).parse(d))
   .handler(async ({ data }): Promise<{ places: KakaoPlace[]; error?: string }> => {
+    const { assertMapAccess } = await import("./kakao-access.server");
+    await assertMapAccess(data.intakeToken);
     const key = process.env.KAKAO_REST_API_KEY;
     if (!key) {
       const fallback = await searchOsm(data.query);
@@ -98,7 +98,6 @@ export const searchAddress = createServerFn({ method: "POST" })
 
 /** 출발지 → 도착지 실제 자동차 도로 경로 (카카오모빌리티 길찾기 API) */
 export const getRoute = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
     z
       .object({
@@ -106,6 +105,7 @@ export const getRoute = createServerFn({ method: "POST" })
         originY: z.number(),
         destX: z.number(),
         destY: z.number(),
+        intakeToken: z.string().max(64).optional(),
       })
       .parse(d),
   )
@@ -119,6 +119,8 @@ export const getRoute = createServerFn({ method: "POST" })
       path: { x: number; y: number }[];
       error?: string;
     }> => {
+      const { assertMapAccess } = await import("./kakao-access.server");
+      await assertMapAccess(data.intakeToken);
       const fail = (error: string) => ({
         ok: false,
         distanceKm: 0,
