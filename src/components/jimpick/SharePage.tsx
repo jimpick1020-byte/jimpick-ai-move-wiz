@@ -9,6 +9,7 @@ import { storageSettlement } from "@/lib/jimpick";
 import { customerPaymentDue, sheetPlannedDeposit } from "@/lib/customer-payment";
 import { CharacterImg } from "./CharacterGuide";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { shareBubbleText } from "@/lib/share-bubble";
 import { protectAppUpdate } from "@/lib/update-safety";
 import { formatTel } from "@/lib/format-input";
 import { useLoaderData, useParams, useSearch } from "@tanstack/react-router";
@@ -1085,7 +1086,7 @@ function SharePageContent() {
       >
         <Headphones className="h-[24px] w-[24px]" strokeWidth={1.9} /> 문의하기
       </a>
-      <div className="jp-hero-stage mt-4" style={{ minHeight: 0 }}><p className="jp-hero-bubble">견적서를 확인하고 동의해 주세요!</p><CharacterImg pose="document" size={120} className="jp-hero-char" /></div>
+      <div className="jp-hero-stage mt-4" style={{ minHeight: 0 }}><p className="jp-hero-bubble whitespace-pre-line" data-share-bubble>{shareBubbleText({ accepted: Boolean(accepted), paymentStatus: link?.ok ? link.paymentStatus ?? null : null, depositPaid: paidDeposit, interimPaid: link?.ok ? link.interimPaid ?? 0 : 0, balancePaid: link?.ok ? link.balancePaid ?? 0 : 0, storage: storageMove, depositClaimPending: link?.ok ? link.depositClaimPending === true : claimSent, interimClaimPending: link?.ok && link.interimClaimPending === true, balanceClaimPending: link?.ok && link.balanceClaimPending === true })}</p><CharacterImg pose="document" size={120} className="jp-hero-char" /></div>
     </div>,
   );
 }

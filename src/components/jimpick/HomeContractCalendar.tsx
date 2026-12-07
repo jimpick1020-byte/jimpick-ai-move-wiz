@@ -6,6 +6,7 @@ import { normalizePaymentStatus } from "@/lib/payment.functions";
 import { RESERVATION_STAGE_LABEL, reservationStageOf } from "@/lib/reservation-status";
 import { cancelContract, type ReservationRow } from "@/lib/terms.functions";
 import { toast } from "sonner";
+import { moveKindChips } from "@/lib/calendar-move-kind";
 import type { IntakeRow } from "@/lib/intake.functions";
 
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
@@ -168,9 +169,8 @@ export function HomeContractCalendar({
           <h2 className="text-[18px] font-black text-[#111827]">계약 일정</h2>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-x-2.5 gap-y-1 text-[11px] font-bold text-[#667085]">
-          <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#1671E8]" />1건</span>
-          <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#F97316]" />2건 이상</span>
-          <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#4ED2BC]" />완료</span>
+          <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#1671E8]" />진행(일반·반포·포장·보관)</span>
+          <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#35BBA3]" />완료 ✓</span>
           <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#FF6B68]" />손 없는 날</span>
           <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-[#7C3AED]" />방문 견적</span>
         </div>
@@ -198,8 +198,6 @@ export function HomeContractCalendar({
           }
           const dayBookings = bookings[cell.date] ?? [];
           const dayVisits = visitsByDate[cell.date] ?? [];
-          const completed = dayBookings.filter((booking) => normalizePaymentStatus(booking.paymentStatus) === "completed").length;
-          const progressing = dayBookings.length - completed;
           const selected = selectedDate === cell.date;
           const isToday = today === cell.date;
           const dow = index % 7;
@@ -220,13 +218,15 @@ export function HomeContractCalendar({
               >
                 {cell.day}
               </span>
-              {dayBookings.length > 0 && (
+              {dayBookings.length > 0 && moveKindChips(dayBookings, (i) => normalizePaymentStatus(dayBookings[i]!.paymentStatus) === "completed").map((chip) => (
                 <span
-                  className={`pointer-events-none relative z-20 mt-1 flex h-[17px] max-w-[46px] items-center justify-center whitespace-nowrap rounded-full px-1.5 text-[10px] font-black leading-none text-white ${progressing === 0 ? "bg-[#35BBA3]" : progressing >= 2 ? "bg-[#F97316]" : "bg-[#1671E8]"}`}
+                  key={chip.label}
+                  data-move-kind={chip.label}
+                  className={`pointer-events-none relative z-20 mt-0.5 flex h-[17px] max-w-full items-center justify-center gap-px overflow-hidden whitespace-nowrap rounded-full px-1 text-[10px] font-black leading-none text-white ${chip.done ? "bg-[#35BBA3]" : "bg-[#1671E8]"}`}
                 >
-                  {progressing === 0 ? "완료" : `${progressing}건`}
+                  {chip.done && <span aria-hidden="true">✓</span>}{chip.label}{chip.count > 1 ? ` ${chip.count}` : ""}
                 </span>
-              )}
+              ))}
               {dayVisits.length > 0 && (
                 <span data-visit-chip className="pointer-events-none relative z-20 mt-0.5 flex h-[17px] max-w-[46px] items-center justify-center whitespace-nowrap rounded-full bg-[#7C3AED] px-1.5 text-[10px] font-black leading-none text-white">
                   방문{dayVisits.length > 1 ? ` ${dayVisits.length}` : ""}

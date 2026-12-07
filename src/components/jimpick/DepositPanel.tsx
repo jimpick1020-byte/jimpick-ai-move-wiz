@@ -10,7 +10,6 @@ import { confirmOwnerInterim } from "@/lib/storage-payment.functions";
 import { toast } from "sonner";
 import {
   confirmDeposit,
-  rejectDeposit,
   listDeposits,
   type DepositRow,
 } from "@/lib/deposit.functions";
@@ -35,7 +34,6 @@ export function DepositPanel({
   const locked = useRef(false);
   const confirm = useServerFn(confirmDeposit);
   const confirmInterim = useServerFn(confirmOwnerInterim);
-  const reject = useServerFn(rejectDeposit);
   const list = useServerFn(listDeposits);
 
   const load = () => {
@@ -93,22 +91,6 @@ export function DepositPanel({
       setWorking(null);
       locked.current = false;
       load();
-    }
-  };
-
-  const doReject = async (id: string) => {
-    if (locked.current) return;
-    locked.current = true;
-    setWorking(id);
-    try {
-      const r = await reject({ data: { id } });
-      if (r.ok) toast.success("우리 고객 입금이 아닌 것으로 처리했습니다");
-      else toast.error("처리 실패", { description: r.error ?? "" });
-    } finally {
-      setWorking(null);
-      locked.current = false;
-      load();
-      window.dispatchEvent(new Event("jimpick:payment-updated"));
     }
   };
 
@@ -172,17 +154,10 @@ export function DepositPanel({
                   )}
                   {r.status === "confirmed" && r.paymentKind !== "interim" && <PaymentSmsButton estimateId={estimateId} receiptId={r.id} />}
                   {pendingReceipt(r) && (
-                    <div className="mt-2 flex gap-2">
-                      {(r.paymentKind !== "interim" || storage) && <Button onClick={() => void doConfirm(r)} disabled={working !== null} variant={r.paymentKind === "interim" ? "customerBalance" : "outline"} className="h-auto min-h-11 flex-1 whitespace-normal">
+                    <div className="mt-2 flex">
+                      {(r.paymentKind !== "interim" || storage) && <Button onClick={() => void doConfirm(r)} disabled={working !== null} variant={r.paymentKind === "interim" || r.paymentKind === "balance" ? "customerBalance" : "outline"} className="h-auto min-h-11 w-full whitespace-normal">
                         {working === r.id ? "저장 중…" : r.paymentKind === "interim" ? "중도금 입금 확인" : r.paymentKind === "balance" ? "잔금 입금 확인" : "예약금 입금 확인"}
                       </Button>}
-                      {r.paymentKind !== "interim" && <button
-                        onClick={() => void doReject(r.id)}
-                        disabled={working !== null}
-                        className="flex-1 rounded-xl bg-white py-2 font-bold text-[#6B7280] ring-1 ring-[#E5E7EB] disabled:opacity-50"
-                      >
-                        아님
-                      </button>}
                     </div>
                   )}
                 </div>

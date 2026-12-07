@@ -1062,6 +1062,7 @@ export const getHomeContractSchedule = createServerFn({ method: "GET" })
       let moveTime: string | null = null;
       let fromArea: string | null = null;
       let toArea: string | null = null;
+      let moveType: string | null = null;
       try {
         const snapshot = raw["sheet_snapshot"] ? JSON.parse(String(raw["sheet_snapshot"])) : null;
         const draft = snapshot?.draft as Record<string, unknown> | undefined;
@@ -1069,6 +1070,8 @@ export const getHomeContractSchedule = createServerFn({ method: "GET" })
           moveTime = typeof draft["moveTime"] === "string" ? draft["moveTime"] : null;
           fromArea = areaOf(draft["fromAddr"] ?? draft["fromAddress"]);
           toArea = areaOf(draft["toAddr"] ?? draft["toAddress"]);
+          const mt = typeof draft["moveType"] === "string" && draft["moveType"] ? draft["moveType"] : null;
+          moveType = mt === "보관이사" || draft["storageEnabled"] === true ? "보관이사" : mt;
         }
       } catch {
         /* 스냅샷 표시값만 비웁니다. */
@@ -1086,7 +1089,7 @@ export const getHomeContractSchedule = createServerFn({ method: "GET" })
         moveTime,
         fromArea,
         toArea,
-        moveType: null,
+        moveType,
         truck: null,
         staffName: null,
         sizeTab: null,
