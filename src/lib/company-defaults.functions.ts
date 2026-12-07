@@ -123,15 +123,6 @@ export const saveCompanyDefaults = createServerFn({ method: "POST" })
     const { error } = await context.supabase.from("profiles").upsert(row, { onConflict: "id" });
     if (error) return { ok: false, error: error.message };
 
-    // 사업자등록번호·휴대전화번호는 해시로만 남겨, 같은 업체가 무료체험을 두 번 받지 못하게 합니다.
-    if (data.businessNumber !== undefined) {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      await supabaseAdmin.rpc("claim_trial_identity_for", {
-        _user_id: context.userId,
-        _business: (data.businessNumber ?? "").trim(),
-        // 확인되지 않은 번호는 체험 판단에 쓰지 않습니다(휴대폰 인증에서만 사용).
-        _phone: "",
-      });
-    }
+    // 무료체험 중복 확인은 휴대폰 인증에서만 합니다(확인되지 않은 번호로 다른 업체 체험을 막지 않도록).
     return { ok: true };
   });

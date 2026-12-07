@@ -93,7 +93,8 @@ export const publishEstimateTerms = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }): Promise<{ ok: boolean; error?: string; accessToken?: string }> => {
     const { data: saved, error, token } = await saveTermsWithStableToken({
-      token: data.accessToken,
+      // 새 링크 주소는 서버가 무작위로 만듭니다(기존 링크는 그대로 유지).
+      token: crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "").slice(0, 8),
       existingToken: async () => {
         const { data: existing, error: readError } = await context.supabase
           .from("estimate_terms")

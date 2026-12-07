@@ -15,14 +15,17 @@ export const Route = createFileRoute("/api/public/item-icon/$file")({
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { data: row } = await supabaseAdmin
           .from("item_icons")
-          .select("image_path, storage_path, status, active")
+          .select("image_path, storage_path, status, active, user_id")
           .eq("id", id)
           .eq("status", "ready")
           .eq("active", true)
           .maybeSingle();
-        const r = row as { image_path?: string | null; storage_path?: string | null } | null;
+        const r = row as { image_path?: string | null; storage_path?: string | null; user_id?: string | null } | null;
         const path = r?.image_path || r?.storage_path;
-        if (!path) return new Response("Not found", { status: 404 });
+        if (!path || path.includes("..") || path.startsWith("/")) return new Response("Not found", { status: 404 });
+        // 업체 그림은 그 업체 폴더 안의 파일만 내보냅니다(다른 업체 파일 경로를 저장해도 열리지 않습니다).
+        const top = path.split("/")[0] ?? "";
+        if (/^[0-9a-f-]{36}$/i.test(top) && top !== r?.user_id) return new Response("Not found", { status: 404 });
 
         const file = await supabaseAdmin.storage.from("item-icons").download(path);
         if (file.error || !file.data) return new Response("Not found", { status: 404 });

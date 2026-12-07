@@ -32,3 +32,13 @@ describe("trial phone verification", () => {
     expect(normalizeMobile("02-123-4567")).toBeNull();
   });
 });
+
+import { isPushServiceUrl } from "./push-endpoint";
+describe("push destinations", () => {
+  it("only browser push services are accepted", () => {
+    expect(isPushServiceUrl("https://fcm.googleapis.com/fcm/send/abc")).toBe(true);
+    expect(isPushServiceUrl("https://web.push.apple.com/xyz")).toBe(true);
+    expect(isPushServiceUrl("https://evil.example.com/hook")).toBe(false);
+    expect(isPushServiceUrl("http://fcm.googleapis.com/x")).toBe(false);
+  });
+});

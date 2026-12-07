@@ -332,7 +332,13 @@ export const saveCroppedItem = createServerFn({ method: "POST" })
         name: z.string().min(2).max(24),
         cat: z.string().min(1).max(20),
         room: z.string().min(1).max(30),
-        image: z.string().startsWith("data:image/jpeg;base64,").max(900_000),
+        image: z.string().startsWith("data:image/jpeg;base64,").max(900_000).refine((v) => {
+          // 실제 JPEG 내용인지 앞부분 바이트로 확인합니다.
+          try {
+            const head = atob(v.slice(23, 31));
+            return head.charCodeAt(0) === 0xff && head.charCodeAt(1) === 0xd8 && head.charCodeAt(2) === 0xff;
+          } catch { return false; }
+        }, "JPEG 그림만 저장할 수 있습니다."),
       })
       .parse(d),
   )

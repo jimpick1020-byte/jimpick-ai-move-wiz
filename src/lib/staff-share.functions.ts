@@ -72,7 +72,8 @@ export const createStaffShare = createServerFn({ method: "POST" })
         .eq("estimate_id", data.estimateId)
         .is("revoked_at", null);
 
-      const { error } = await context.supabase.from("estimate_staff_shares").insert({
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { error } = await supabaseAdmin.from("estimate_staff_shares").insert({
         estimate_id: data.estimateId,
         company_id: context.userId,
         created_by: context.userId,
@@ -213,9 +214,12 @@ export const openStaffShare = createServerFn({ method: "POST" })
     // The verified work-link alone selects the company and estimate; no caller-supplied catalog scope.
     const { repairStaffSheet } = await import("./staff-sheet-display");
     const { data: terms } = await supabaseAdmin.from("estimate_terms")
-      .select("sheet_snapshot")
+      .select("sheet_snapshot, contract_status")
       .eq("user_id", row.company_id).eq("estimate_id", row.estimate_id)
       .is("deleted_at", null).order("sheet_version", { ascending: false }).limit(1).maybeSingle();
+    if (String((terms as { contract_status?: string | null } | null)?.contract_status ?? "") === "cancelled") {
+      return { ok: false, error: "취소된 계약입니다. 담당자에게 확인해 주세요." };
+    }
     let source: Parameters<typeof repairStaffSheet>[1];
     try { source = JSON.parse(terms?.sheet_snapshot ?? "null") ?? undefined; } catch { source = undefined; }
     snapshot = repairStaffSheet(snapshot, source);

@@ -1,4 +1,5 @@
 /** 사장님 계정별 알림 — 읽음 처리는 결제 확정과 완전히 분리되어 있습니다. */
+import { isPushServiceUrl } from "./push-endpoint";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -73,13 +74,16 @@ export const deleteOwnerNotifications = createServerFn({ method: "POST" })
 export const savePushSubscription = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({
-    endpoint: z.string().url().max(2000).refine((u) => u.startsWith("https://")),
+    endpoint: z.string().url().max(2000).refine((u) => isPushServiceUrl(u)),
     p256dh: z.string().min(20).max(200),
     auth: z.string().min(8).max(100),
   }).parse(d))
   .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
     const { getRequest } = await import("@tanstack/react-start/server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // 다른 계정에 이미 연결된 푸시 주소는 가져오지 않습니다.
+    const { data: cur } = await supabaseAdmin.from("push_subscriptions").select("user_id").eq("endpoint", data.endpoint).maybeSingle();
+    if (cur && cur.user_id !== context.userId) return { ok: false };
     const { error } = await supabaseAdmin.from("push_subscriptions").upsert({
       endpoint: data.endpoint, p256dh: data.p256dh, auth: data.auth, user_id: context.userId,
       user_agent: (getRequest()?.headers.get("user-agent") ?? "").slice(0, 300), updated_at: new Date().toISOString(),

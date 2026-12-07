@@ -1,4 +1,5 @@
 /** 웹 표준 푸시 발송 — 앱이 꺼져 있어도 휴대폰 알림으로 받습니다. */
+import { isPushServiceUrl } from "./push-endpoint";
 import { buildPushPayload } from "@block65/webcrypto-web-push";
 
 export async function dispatchOwnerNotifications(onlyId?: string): Promise<{ sent: number; failed: number; skipped: number }> {
@@ -37,6 +38,7 @@ export async function dispatchOwnerNotifications(onlyId?: string): Promise<{ sen
           { endpoint: sub.endpoint, expirationTime: null, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           vapid,
         );
+        if (!isPushServiceUrl(sub.endpoint)) continue;
         const res = await fetch(sub.endpoint, payload);
         if (res.status === 404 || res.status === 410) {
           await supabaseAdmin.from("push_subscriptions").delete().eq("id", sub.id);

@@ -470,6 +470,13 @@
       "when": 1796668276372,
       "tag": "0066_trial_verify_respects_business_reuse",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796668762520,
+      "tag": "0067_security_warnings_cleanup",
+      "breakpoints": true
     }
   ]
 }
