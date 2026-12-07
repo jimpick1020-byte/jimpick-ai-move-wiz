@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { CardReservationChoice } from "./CardReservation";
 import { TmapAddress } from "./TmapAddress";
 import { BalanceClaimPanel } from "./BalanceClaimPanel";
-import { BalanceThanks } from "./BalanceThanks";
 import { storageSettlement } from "@/lib/jimpick";
 import { customerPaymentDue, sheetPlannedDeposit } from "@/lib/customer-payment";
 import { CharacterImg } from "./CharacterGuide";
@@ -196,7 +195,6 @@ function SharePageContent() {
   /** 「입금했습니다」 알림 상태 — 이 기기에도 기억해 두어 새로고침해도 유지됩니다 */
   const claimLock = useRef(false);
   const [claimSent, setClaimSent] = useState(false);
-  const [balanceThanks, setBalanceThanks] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
   /** 토큰이 바뀐 뒤 도착한 이전 링크 응답이 새 견적 상태를 덮어쓰지 않게 합니다 */
@@ -221,7 +219,7 @@ function SharePageContent() {
     const { claimCustomerDeposit } = await import("@/lib/deposit.functions");
     const r = await claimCustomerDeposit({ data: { token: reqToken, kind: "balance", confirmed: true, seenAmount: amount } });
     if (tokenRef.current !== reqToken) return { ok: false, error: "다른 견적서가 열렸습니다. 다시 확인해 주세요." };
-    if (r.ok) { setLink((current) => (current?.ok ? { ...current, balanceClaimPending: true, canClaimBalance: false } : current)); setBalanceThanks(true); }
+    if (r.ok) setLink((current) => (current?.ok ? { ...current, balanceClaimPending: true, canClaimBalance: false } : current));
     void getTermsLink({ data: { token: reqToken } }).then(setLinkFor(reqToken)).catch(() => {});
     return r.ok ? { ok: true } : { ok: false, error: r.error };
   };
@@ -438,14 +436,29 @@ function SharePageContent() {
         <div className="text-center text-[16px] font-black text-[#3E9B78]">예약금 입금이 확인되었습니다</div>
       </div>
     );
+    const confirmedInterim = storageMove && (link?.interimPaid ?? 0) > 0 && (
+      <div className="rounded-[14px] border border-[#BFE7CE] bg-[#F1FBF4] px-4 py-3.5" data-interim-confirmed>
+        <div className="text-center text-[16px] font-black text-[#3E9B78]">중도금 입금이 확인되었습니다</div>
+      </div>
+    );
+    const confirmedBalance = (link?.balancePaid ?? 0) > 0 && (
+      <div className="rounded-[14px] border border-[#BFE7CE] bg-[#F1FBF4] px-4 py-3.5" data-balance-confirmed>
+        <div className="text-center text-[16px] font-black text-[#3E9B78]">잔금 입금이 확인되었습니다.</div>
+      </div>
+    );
+    const confirmedPayments = <>{confirmedDeposit}{confirmedInterim}</>;
     if (storageMove && (link?.plannedInterim ?? 0) > 0 && paidDeposit > 0 && interimPlan.interimDue > 0) {
-      return <div className="space-y-2">{confirmedDeposit}<div className="flex justify-between gap-3 py-2 text-base font-bold"><span>중도금</span><span>{won(interimPlan.interimDue)}</span></div><p className="text-sm text-muted-foreground">출발지 작업 완료 후 · 보관 입고</p>{!ownerView && !staffMode && link?.canClaimInterim !== true && link?.interimClaimPending !== true && <p className="text-sm text-muted-foreground">출발지 작업이 끝나면 중도금 입금 버튼이 열립니다.</p>}{!ownerView && !staffMode && <InterimClaimPanel token={token} due={interimPlan.interimDue} pending={link?.interimClaimPending === true} canClaim={link?.canClaimInterim === true} onSaved={() => { setLink(current => current?.ok ? { ...current, interimClaimPending: true } : current); void getTermsLink({ data: { token } }).then(setLinkFor(token)).catch(() => {}); }} />}</div>;
+      return <div className="space-y-2">{confirmedPayments}<div className="flex justify-between gap-3 py-2 text-base font-bold"><span>중도금</span><span>{won(interimPlan.interimDue)}</span></div><p className="text-sm text-muted-foreground">출발지 작업 완료 후 · 보관 입고</p>{!ownerView && !staffMode && link?.canClaimInterim !== true && link?.interimClaimPending !== true && <p className="text-sm text-muted-foreground">출발지 작업이 끝나면 중도금 입금 버튼이 열립니다.</p>}{!ownerView && !staffMode && <InterimClaimPanel token={token} due={interimPlan.interimDue} pending={link?.interimClaimPending === true} canClaim={link?.canClaimInterim === true} onSaved={() => { setLink(current => current?.ok ? { ...current, interimClaimPending: true } : current); void getTermsLink({ data: { token } }).then(setLinkFor(token)).catch(() => {}); }} />}</div>;
     }
     if (due.amount <= 0) {
       return (
-        <div className="rounded-[14px] border border-[#BFE7CE] bg-[#F1FBF4] px-4 py-3.5">
-          <div className="text-center text-[16px] font-black text-[#3E9B78]">
-            {storageMove && link?.paymentStatus !== "completed" ? "입금 확인 완료 · 업체 최종 결제 확인 대기" : paidDeposit > 0 ? "결제가 완료되었습니다" : "예약금 입금이 확인되었습니다"}
+        <div className="space-y-2">
+          {confirmedPayments}
+          {confirmedBalance}
+          <div className="rounded-[14px] border border-[#BFE7CE] bg-[#F1FBF4] px-4 py-3.5">
+            <div className="text-center text-[16px] font-black text-[#3E9B78]">
+              {storageMove && link?.paymentStatus !== "completed" ? "입금 확인 완료 · 업체 최종 결제 확인 대기" : paidDeposit > 0 ? "결제가 완료되었습니다" : "예약금 입금이 확인되었습니다"}
+            </div>
           </div>
         </div>
       );
@@ -457,7 +470,7 @@ function SharePageContent() {
       const balanceState = link?.ok && link.balanceClaimPending === true && !ownerView && !staffMode ? "pending" : canClaim && !settlePending ? "form" : "hidden";
       const paidSoFar = paidDeposit + (link?.interimPaid ?? 0) + (link?.balancePaid ?? 0);
       return <div className="space-y-2">
-        {confirmedDeposit}
+        {confirmedPayments}
         {settle?.deferred && sentSheet?.draft && (settlePending
           ? <div className="rounded-[14px] border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-center text-[15px] font-bold text-[#B45309]" data-storage-settlement="pending">최종 정산 준비 중 · 보관 종료일이 확정되면 보관료와 남은 잔금을 안내해 드립니다.</div>
           : <div className="space-y-1 rounded-[14px] border border-border bg-muted px-4 py-3 text-[15px]" data-storage-settlement="ready">
@@ -476,7 +489,7 @@ function SharePageContent() {
     if (pending) {
       return (
         <div className="space-y-2">
-          {confirmedDeposit}
+          {confirmedPayments}
           <div className="rounded-[14px] border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3.5">
             <div className="text-center text-[15.5px] font-bold leading-snug text-[#B45309]">
               {label} {won(due.amount)} 입금 확인 대기
@@ -488,7 +501,7 @@ function SharePageContent() {
     }
     return (
       <div className="space-y-2">
-        {confirmedDeposit}
+        {confirmedPayments}
         <div className="rounded-[14px] border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3.5">
           <Button variant="customerDeposit"
             type="button"
@@ -603,8 +616,7 @@ function SharePageContent() {
   );
 
   if (loading) {
-    if (balanceThanks) return <BalanceThanks />;
-  return shell(
+    return shell(
       <div className="py-24 text-center text-[16px] font-semibold text-[#6B7280]">
         불러오는 중...
       </div>,

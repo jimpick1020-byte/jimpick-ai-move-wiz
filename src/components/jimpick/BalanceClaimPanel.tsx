@@ -39,8 +39,7 @@ export function BalanceClaimPanel({
   if (state === "pending") {
     return (
       <div className="rounded-[14px] border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3.5" data-balance-claim="pending">
-        <div className="text-center text-[15.5px] font-bold leading-snug text-[#1D4ED8]">잔금 입금 알림 접수 · 업체 확인 대기</div>
-        <div className="mt-1 text-center text-[14px] font-semibold text-[#3B5B8F]">업체 확인 후 결제가 완료됩니다.</div>
+        <div className="text-center text-[15.5px] font-bold leading-snug text-[#1D4ED8]">잔금 입금 알림이 전달되었습니다. 업체 확인 후 결제가 완료됩니다.</div>
       </div>
     );
   }

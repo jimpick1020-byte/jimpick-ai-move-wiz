@@ -125,3 +125,28 @@ test("excess interim does not auto-complete or alter total; explicit final work 
   expect((await result("complete_estimate_payment('test','cash')")).ok).toBe(true);
   expect((await money()).payment_status).toBe("completed");
 }));
+
+test("첨부 사례: 실제 예약금 220,000과 중도금 940,000을 반복 확인해도 받은 1,160,000·남은 1,180,000 유지", async () => {
+  await db.exec("BEGIN");
+  try {
+    await db.query("SELECT set_config('test.uid',$1,true)", [owner]);
+    const snapshot = JSON.stringify({ draft: { moveType: "보관이사", plannedInterim: 940000, depositOverride: 230000 } });
+    await db.query("INSERT INTO estimate_terms(user_id,estimate_id,sheet_version,total,access_token,sheet_snapshot) VALUES($1,'test',1,2340000,'attached-token',$2)", [owner, snapshot]);
+    await db.query("INSERT INTO deposit_records(user_id,estimate_id,amount,payment_kind,status,payment_method,confirmed_at,confirmed_by,source,dedupe_key) VALUES($1,'test',220000,'deposit','confirmed','bank_transfer',now(),$1,'manual','attached-deposit')", [owner]);
+    await start();
+    expect((await result("claim_customer_interim('attached-token',true,940000,940000)")).ok).toBe(true);
+    const receipt = (await db.query<{ id: string }>("SELECT id FROM deposit_records WHERE payment_kind='interim' AND status='pending_review'")).rows[0];
+    if (!receipt) throw new Error("interim receipt missing");
+    expect((await manual(940000, request, receipt.id)).ok).toBe(true);
+    const first = (await db.query<{ confirmed_at: Date; confirmed_by: string; review_note: string }>("SELECT confirmed_at,confirmed_by,review_note FROM deposit_records WHERE id=$1", [receipt.id])).rows[0];
+    expect((await manual(940000, request, receipt.id)).already).toBe(true);
+    const second = (await db.query<{ confirmed_at: Date; confirmed_by: string; review_note: string }>("SELECT confirmed_at,confirmed_by,review_note FROM deposit_records WHERE id=$1", [receipt.id])).rows[0];
+    expect(second).toEqual(first);
+    expect((await db.query("SELECT id FROM deposit_records WHERE payment_kind='interim'")).rows).toHaveLength(1);
+    const m = await money();
+    expect(m).toMatchObject({ total: 2340000, deposit_paid: 220000, interim_paid: 940000, balance_paid: 0 });
+    expect(Number(m.deposit_paid) + Number(m.interim_paid) + Number(m.balance_paid)).toBe(1160000);
+    expect(storagePaymentPlan({ total: m.total, plannedDeposit: 230000, plannedInterim: 940000, depositPaid: Number(m.deposit_paid), interimPaid: Number(m.interim_paid), balancePaid: Number(m.balance_paid) })).toMatchObject({ paid: 1160000, remaining: 1180000, interimDue: 0 });
+    expect(Number(m.deposit_paid)).not.toBe(230000);
+  } finally { await db.exec("ROLLBACK"); }
+});
