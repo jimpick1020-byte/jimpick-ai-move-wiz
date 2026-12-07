@@ -1,3 +1,4 @@
+import { StoragePaymentSummary } from "./StoragePaymentSummary";
 import { routeDistanceText, routeDurationText } from "@/lib/route-fields";
 import { activeHouseOf, houseLabel } from "@/lib/house-workspace";
 /**
@@ -32,7 +33,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import type { Estimate } from "@/lib/jimpick";
-import { won, sideConditionText, LADDER_SEPARATE_TEXT, usesStorage, storageDays, storageFeeOf, roundUpOptionPrice } from "@/lib/jimpick";
+import { won, sideConditionText, LADDER_SEPARATE_TEXT, usesStorage, storageDays, storageFeeOf, storageSettlement, roundUpOptionPrice } from "@/lib/jimpick";
 import { ItemArt } from "@/lib/jimpick-art";
 import { OptionArt } from "./OptionArt";
 import { SheetInlineEdit, type SheetField } from "./SheetInlineEdit";
@@ -253,7 +254,7 @@ export const EstimateSheet = forwardRef<HTMLDivElement, EstimateSheetProps>(func
     .filter((p) => p.label === "옵션 비용")
     .reduce((s, p) => s + p.amount, 0);
   /** 보관료는 저장된 실제 총 보관료를 그대로 보여 줍니다 */
-  const storageFee = storageFeeOf(draft);
+  const storageFee = storageSettlement(draft).fee ?? 0;
   const discount = Math.max(0, draft.discount ?? 0);
   /** 입금이 확인된 금액이 있으면 그 금액이 실제 예약금입니다 */
   const paid = Math.max(0, paidDeposit ?? 0);
@@ -558,14 +559,14 @@ export const EstimateSheet = forwardRef<HTMLDivElement, EstimateSheetProps>(func
             <div className="flex items-center justify-between gap-3 py-1.5">
               <span className="shrink-0 text-[16px] text-[#6B7280]">총 보관료</span>
               <span className="min-w-0 text-right text-[16px] font-bold tabular-nums text-[#25282D]">
-                {won(storageFeeOf(draft))}
+                {storageSettlement(draft).deferred ? (storageSettlement(draft).ready ? `${won(storageSettlement(draft).fee ?? 0)} (최종 정산)` : "보관료 별도 · 보관 종료 후 정산") : won(storageFeeOf(draft))}
               </span>
             </div>
           </div>
         ))}
 
         {/* 비용 상세 */}
-        {inline("금액", [field('transportOverride', '기본 운송비', 'number'), field('ladderFromPrice', '출발 사다리차 비용', 'number'), field('ladderToPrice', '도착 사다리차 비용', 'number'), field('discount', '할인금액', 'number'), field('totalOverride', '총 견적금액', 'number')], (
+        {inline("금액", [field('transportOverride', '기본 운송비', 'number'), field('ladderFromPrice', '출발 사다리차 비용', 'number'), field('ladderToPrice', '도착 사다리차 비용', 'number'), field('discount', '할인금액', 'number'), field('totalOverride', '총 견적금액', 'number'), ...(usesStorage(draft) ? [field('plannedInterim', '중도금', 'number')] : [])], (
 <div className="rounded-[14px] bg-white px-4 py-4 shadow-[0_2px_10px_rgba(17,24,39,0.06)]">
           <div className="mb-1.5 flex items-center gap-1.5">
             <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[#3578C8] text-[13px] font-black text-white">
@@ -576,12 +577,14 @@ export const EstimateSheet = forwardRef<HTMLDivElement, EstimateSheetProps>(func
           <MoneyRow label="기본 운송비" amount={transport} />
           <MoneyRow label="사다리차 비용" amount={ladderCost} />
           <MoneyRow label="추가 작업비" amount={optionFee} />
-          {usesStorage(draft) && <MoneyRow label="보관비" amount={storageFee} />}
+          {usesStorage(draft) && (storageSettlement(draft).deferred && !storageSettlement(draft).ready
+            ? <div className="flex items-center justify-between gap-3 py-1.5 text-[16px]"><span className="text-[#6B7280]">보관비</span><span className="font-bold text-[#25282D]">보관료 별도 · 보관 종료 후 정산</span></div>
+            : <MoneyRow label="보관비" amount={storageFee} />)}
           <MoneyRow label="할인금액" amount={discount} tone="minus" />
           {(deposit > 0 || discount > 0) && (
             <div className="my-1.5 border-t border-dashed border-[#E5E7EB]" />
           )}
-          {onsiteCard ? <div className="py-1.5 text-base font-bold text-foreground">{payStatus === "completed" ? "결제 완료 · 남은 금액 0원" : `예약금 없음 · 현장 카드 결제 예정 ${won(total)}`}</div> : <><MoneyRow label={payment.planned ? "예정 예약금" : "예약금 입금 확인 완료"} amount={deposit} />{paidBalance > 0 && <MoneyRow label="잔금 입금 확인 완료" amount={paidBalance} />}<MoneyRow label={payment.planned ? "예정 잔금" : "남은 잔금"} amount={balance} />{paid + paidBalance > total && <MoneyRow label="초과입금" amount={paid + paidBalance - total} />}</>}
+          {onsiteCard ? <div className="py-1.5 text-base font-bold text-foreground">{payStatus === "completed" ? "결제 완료 · 남은 금액 0원" : `예약금 없음 · 현장 카드 결제 예정 ${won(total)}`}</div> : usesStorage(draft) ? <StoragePaymentSummary total={total} plannedDeposit={plannedDeposit(total, draft.depositOverride)} plannedInterim={draft.plannedInterim ?? 0} depositPaid={paid} interimPaid={paidInterim} balancePaid={paidBalance} hideInterim={forCustomer} /> : <><MoneyRow label={payment.planned ? "예정 예약금" : "예약금 입금 확인 완료"} amount={deposit} />{paidBalance > 0 && <MoneyRow label="잔금 입금 확인 완료" amount={paidBalance} />}<MoneyRow label={payment.planned ? "예정 잔금" : "남은 잔금"} amount={balance} />{paid + paidBalance > total && <MoneyRow label="초과입금" amount={paid + paidBalance - total} />}</>}
 
           <div className="mt-3 flex items-center justify-between gap-3 rounded-[12px] border border-[#E5E7EB] bg-[#F7F8F5] px-3.5 py-3">
             <span className="shrink-0 text-[18px] font-black text-[#25282D]">총 견적금액</span>

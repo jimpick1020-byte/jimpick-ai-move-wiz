@@ -8,18 +8,18 @@
  * 실제 발송은 크론이 부르는 send-move-reminders 가 합니다.
  */
 
-/** 이사 전날 18:00 (한국시간) 을 UTC 시각으로 계산합니다 */
+/** 이사 전날 13:00 (한국시간) 을 UTC 시각으로 계산합니다 */
 export function reminderScheduledAt(moveDate: string): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((moveDate || "").trim());
   if (!m) return null;
   const y = Number(m[1]);
   const mo = Number(m[2]);
   const d = Number(m[3]);
-  // 이사일 00:00 KST = 전날 15:00 UTC. 전날 18:00 KST = 전날 09:00 UTC.
+  // 이사일 00:00 KST = 전날 15:00 UTC. 전날 13:00 KST = 전날 04:00 UTC.
   const moveDayUtcMidnight = Date.UTC(y, mo - 1, d);
   if (Number.isNaN(moveDayUtcMidnight)) return null;
   const prev = new Date(moveDayUtcMidnight - 24 * 60 * 60 * 1000);
-  prev.setUTCHours(9, 0, 0, 0);
+  prev.setUTCHours(4, 0, 0, 0);
   return prev.toISOString();
 }
 
@@ -70,6 +70,13 @@ export async function syncMoveReminder(estimateTermsId: string): Promise<SyncRes
   const r = row as Record<string, unknown>;
   const ownerId = String(r["user_id"] ?? "");
   const estimateId = String(r["estimate_id"] ?? "");
+
+  // 자동 발송(관리자 알리고)은 서비스 관리자 본인 업체만 씁니다. 다른 업체는 휴대폰 문자로 직접 보냅니다.
+  const { data: ownerIsAdmin } = await supabaseAdmin.rpc("is_super_admin", { _user_id: ownerId });
+  if (ownerIsAdmin !== true) {
+    await cancelMoveReminders(estimateId, ownerId, "휴대폰 문자 앱에서 직접 보내 주세요.");
+    return { ok: true, action: "skipped", reason: "휴대폰 문자로 직접 보내는 업체입니다." };
+  }
 
   // 고객 동의와 실제 예약금 확인이 모두 있어야 확정 계약입니다.
   const { data: acc } = await supabaseAdmin

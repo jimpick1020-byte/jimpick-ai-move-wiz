@@ -144,7 +144,7 @@ export const saveItemLayout = createServerFn({ method: "POST" })
     }
     const { data: saved, error } = await context.supabase
       .from("profiles")
-      .update({ item_layout: next as unknown as import("@/integrations/supabase/types").Json })
+      .update({ item_layout: next as unknown as NonNullable<import("@/integrations/supabase/types").Json> })
       .eq("id", context.userId)
       .select("item_layout")
       .maybeSingle();

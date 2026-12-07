@@ -224,7 +224,7 @@ async function sendOne(
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const to = String(row.customer_phone ?? "").replace(/[^0-9]/g, "");
   const { data: isAdmin, error: roleError } = actorId ? await supabaseAdmin.rpc("has_role", { _user_id: actorId, _role: "super_admin" }) : { data: false, error: null };
-  if (roleError || isAdmin !== true) {
+  if (roleError || isAdmin !== true || actorId !== row.company_id) {
     await supabaseAdmin.from("move_reminders").update({ status: "scheduled", processing_at: null, error_code: "manual_sms_required", error_reason: "휴대폰 문자 앱에서 직접 보내 주세요." } as never).eq("id", row.id);
     return { sent: false };
   }
@@ -428,10 +428,8 @@ async function logJobRun(v: {
  * 한 건을 한 번만 넘겨 주므로 같은 문자가 두 번 나가지 않습니다.
  */
 export async function runDueMoveReminders(limit = 20): Promise<RunResult> {
-  // Legacy schedules have no verified initiating service-admin actor. A cron secret
-  // cannot turn those company-to-customer reminders into platform notifications.
-  return { ok: true, picked: 0, sent: 0, failed: 0 };
-  /* Historical dispatcher retained for audit; customer queues cannot invoke it.
+  // Only the service admin's own company is auto-sent: claim_move_reminders filters by
+  // is_super_admin(company_id) and sendOne re-checks the owning company as the actor.
   const creds = readCreds();
   if (!creds) {
     await logJobRun({ job: "send", note: "문자 발송 설정(알리고)이 없어 실행하지 못했습니다." });
@@ -457,8 +455,8 @@ export async function runDueMoveReminders(limit = 20): Promise<RunResult> {
     const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
     const hm = kstNow.getUTCHours() * 60 + kstNow.getUTCMinutes();
     let note = "보낼 차례가 된 안내 문자가 없습니다.";
-    if (hm < 18 * 60 || hm >= 18 * 60 + 10) {
-      note = "발송 시간(한국시간 18:00~18:09)이 아니어서 제외했습니다.";
+    if (hm < 13 * 60 || hm >= 13 * 60 + 10) {
+      note = "발송 시간(한국시간 13:00~13:09)이 아니어서 제외했습니다.";
     } else {
       const tomorrow = new Date(kstNow.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       const { data: tmr } = await supabaseAdmin
@@ -479,7 +477,7 @@ export async function runDueMoveReminders(limit = 20): Promise<RunResult> {
   let failed = 0;
   for (const row of rows) {
     try {
-      const r = await sendOne(row, creds);
+      const r = await sendOne(row, creds, undefined, String(row.company_id ?? ""));
       if (r.sent) sent++;
       else failed++;
     } catch (e) {
@@ -502,7 +500,6 @@ export async function runDueMoveReminders(limit = 20): Promise<RunResult> {
 
   await logJobRun({ job: "send", picked: rows.length, sent, failed });
   return { ok: true, picked: rows.length, sent, failed };
-  */
 }
 
 /** 사장님의 「다시 발송」 — 지금 한 건만 즉시 보냅니다 */
@@ -511,7 +508,7 @@ export async function resendReminderNow(
   companyId: string,
   actorId?: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  if (!actorId) return { ok: false, error: "고객 문자는 직접 보내 주세요." };
+  if (!actorId || actorId !== companyId) return { ok: false, error: "휴대폰 문자로 보내 주세요." };
   const { supabaseAdmin: authority } = await import("@/integrations/supabase/client.server");
   const { data: role, error: roleError } = await authority.rpc("has_role", { _user_id: actorId, _role: "super_admin" });
   if (roleError || role !== true) return { ok: false, error: "유료 문자 발송은 서비스 관리자만 사용할 수 있습니다." };
@@ -544,7 +541,7 @@ export async function resendReminderNow(
 }
 
 /**
- * 누락 점검 (한국시간 18:10).
+ * 누락 점검 (한국시간 13:10).
  *
  * 내일 이사 예정인 확정 계약 중 전날 안내 문자가 만들어지지 않았거나
  * 아직 보내지지 않은 건을 찾아 한 번만 다시 처리합니다.

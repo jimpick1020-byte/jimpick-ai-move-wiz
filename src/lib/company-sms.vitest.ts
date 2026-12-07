@@ -62,9 +62,26 @@ test("owner direct retry cannot reserve, query or dispatch; legacy cron does not
   fake.context.supabase.rpc.mockResolvedValue({ data: false, error: null });
   expect((await retryMoveReminder({ data: { id: A } })).ok).toBe(false);
   expect(fake.context.supabase.from).not.toHaveBeenCalled();
-  expect(await runDueMoveReminders()).toEqual({ ok: true, picked: 0, sent: 0, failed: 0 });
   expect((await resendReminderNow(A, A)).ok).toBe(false);
   expect(fake.fetch).not.toHaveBeenCalled(); expect(fake.admin.from).not.toHaveBeenCalled();
+});
+test("1pm auto run never sends another company's reminder through admin Aligo", async () => {
+  vi.stubEnv("ALIGO_USER_ID", "fake"); vi.stubEnv("ALIGO_API_KEY", "fake");
+  const B = "22222222-2222-4222-8222-222222222222";
+  const q: Record<string, unknown> = {};
+  Object.assign(q, { update: () => q, eq: () => q, insert: async () => ({ error: null }), then: (r: (v: unknown) => unknown) => Promise.resolve({ error: null }).then(r) });
+  fake.admin.from.mockReturnValue(q);
+  fake.admin.rpc.mockImplementation(async (name: string) => name === "claim_move_reminders"
+    ? { data: [{ id: "r1", company_id: B, customer_phone: "01012345678", retry_count: 0 }], error: null }
+    : { data: name === "has_role" ? false : null, error: null });
+  const run = await runDueMoveReminders();
+  expect(run.sent).toBe(0);
+  expect(fake.fetch).not.toHaveBeenCalled();
+  // 관리자 계정이어도 다른 업체 건은 수동 재발송으로도 보낼 수 없습니다
+  fake.admin.rpc.mockResolvedValue({ data: true, error: null });
+  expect((await resendReminderNow("r1", B, A)).ok).toBe(false);
+  expect(fake.fetch).not.toHaveBeenCalled();
+  vi.unstubAllEnvs();
 });
 test("final transport checks actual admin actor before provider; authorized mock path succeeds", async () => {
   const args = { to: "01012345678", text: "synthetic", title: "", msgType: "SMS", aligoUserId: "fake", apiKey: "fake", proxyUrl: "https://synthetic.invalid", proxySecret: "fake", sender: "01012345678", companyId: A, actorId: A };

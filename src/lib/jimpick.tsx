@@ -189,6 +189,10 @@ export interface Estimate {
   storageDaily: number;
   /** 보관이사가 아니어도 보관 서비스를 추가한 경우 */
   storageEnabled?: boolean;
+  /** true: 보관료를 처음 견적에 넣지 않고 보관 종료 후 최종 정산에서만 더합니다. 없으면(예전 견적) 기존처럼 이미 포함. */
+  storageDeferred?: boolean;
+  /** 업체가 실제 보관 종료일을 확정했는지 (확정 전에는 보관료를 0원으로 처리하지 않고 '최종 정산 준비 중') */
+  storageEndConfirmed?: boolean;
   /** 보관이사 납부 계획. 비용이 아니며 미설정은 0원입니다. */
   plannedInterim?: number;
 
@@ -1447,6 +1451,23 @@ export function storageFeeOf(e: Estimate): number {
   return days * Math.max(0, num(e.storageDaily));
 }
 
+/**
+ * 보관료 최종 정산 상태. 보관료 = 실제 보관 일수 × 하루 보관료 (일수 기준은 storageDays).
+ * deferred 견적에서 종료일이 확정되기 전에는 fee=null (0원으로 보지 않음).
+ */
+export function storageSettlement(e: Estimate): { deferred: boolean; ready: boolean; days: number; fee: number | null } {
+  const deferred = usesStorage(e) && e.storageDeferred === true;
+  const days = storageDays(e.storageStart, e.storageEnd);
+  const ready = deferred && e.storageEndConfirmed === true && Boolean(e.storageStart && e.storageEnd) && days >= 0;
+  return { deferred, ready, days: Math.max(0, days), fee: !deferred ? storageFeeOf(e) : ready ? Math.max(0, days) * Math.max(0, num(e.storageDaily)) : null };
+}
+
+/** 총액에 실제로 들어가는 보관료 — 예전 견적은 기존 그대로, 정산형은 확정된 경우에만 한 번 */
+export function includedStorageFee(e: Estimate): number {
+  const st = storageSettlement(e);
+  return st.fee ?? 0;
+}
+
 /** 5톤 차량 1대에 기본 포함되는 인원 */
 export const BASE_WORKERS = 2;
 export const BASE_KITCHEN = 1;
@@ -1503,7 +1524,7 @@ export function calcEstimate(
     .filter((o) => o.enabled && !o.separate)
     .reduce((s, o) => s + roundUpOptionPrice(o.price), 0);
 
-  const storageFee = storageFeeOf(e);
+  const storageFee = includedStorageFee(e);
   const extras = (e.extraCharges ?? []).reduce((s2, x) => s2 + num(x.amount), 0);
 
   /** 할인 금액은 합계에서 바로 빼 줍니다 (총액이 자동으로 줄어듭니다) */
@@ -1533,6 +1554,7 @@ export function calcEstimate(
       ...(ladderFee > 0 ? [{ label: "사다리차 비용", amount: ladderFee }] : []),
       ...(optionFee > 0 ? [{ label: "옵션 비용", amount: optionFee }] : []),
       ...(storageFee > 0 ? [{ label: "보관료", amount: storageFee }] : []),
+      ...(storageSettlement(e).deferred && !storageSettlement(e).ready ? [{ label: "보관료 별도 · 보관 종료 후 정산", amount: 0 }] : []),
       ...(e.extraCharges ?? []).map((x) => ({
         label: x.label || "추가 항목",
         amount: num(x.amount),
@@ -1595,6 +1617,8 @@ export function newEstimate(): Estimate {
     storageEnd: "",
     storageDaily: 20000,
     storageEnabled: false,
+    storageDeferred: true,
+    storageEndConfirmed: false,
 
     transportOverride: null,
     totalOverride: null,

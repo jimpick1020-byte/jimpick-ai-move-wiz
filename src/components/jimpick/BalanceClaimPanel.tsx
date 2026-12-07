@@ -13,7 +13,7 @@ export function BalanceClaimPanel({
   amount,
   resetKey,
   onSubmit,
-  storage = false,
+  storage: _storage = false,
 }: {
   state: BalanceClaimState;
   amount: number;
@@ -39,7 +39,7 @@ export function BalanceClaimPanel({
   if (state === "pending") {
     return (
       <div className="rounded-[14px] border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3.5" data-balance-claim="pending">
-        <div className="text-center text-[15.5px] font-bold leading-snug text-[#1D4ED8]">잔금 입금 확인 대기</div>
+        <div className="text-center text-[15.5px] font-bold leading-snug text-[#1D4ED8]">잔금 입금 알림 접수 · 업체 확인 대기</div>
         <div className="mt-1 text-center text-[14px] font-semibold text-[#3B5B8F]">업체 확인 후 결제가 완료됩니다.</div>
       </div>
     );
@@ -85,7 +85,7 @@ export function BalanceClaimPanel({
         disabled={!checked || claiming}
         className="mt-2 h-auto w-full rounded-[14px] py-3.5 text-[17px] font-black"
       >
-        {claiming ? "알리는 중…" : storage ? "잔금 입금확인했습니다" : "잔금 입금했습니다"}
+        {claiming ? "알리는 중…" : "잔금 입금했습니다"}
       </Button>
       <div className="mt-1.5 text-center text-[14px] font-semibold text-[#3B5B8F]">업체 확인 후 결제가 완료됩니다.</div>
       {error && <div className="mt-2 rounded-[12px] bg-[#FBEAEA] p-2.5 text-[15px] font-bold text-[#D95C5C]">{error}</div>}

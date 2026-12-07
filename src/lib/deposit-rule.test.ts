@@ -14,8 +14,8 @@ test("최소 예약금 없이 예정 잔금만 차감한다", () => {
   expect(calcBalance(2002000)).toBe(1802000);
   expect(calcBalance(1680000)).toBe(1510000);
 });
-test("보관비·추가 비용·할인이 반영된 최종 총액에서 계산한다", () => {
+test("보관료는 첫 견적·예정 예약금에서 빼고 추가 비용·할인만 반영한다", () => {
   const sheet = editedSheet(newEstimate(), { transportOverride: 1500000, moveType: "보관이사", storageStart: "2026-12-01", storageEnd: "2026-12-11", storageDaily: 50000, extraCharges: [{ id: "extra", label: "추가 비용", amount: 50000 }], discount: 48000 });
-  expect(sheet.total).toBe(2002000);
-  expect(sheet.deposit).toBe(200000);
+  expect(sheet.total).toBe(1502000);
+  expect(sheet.deposit).toBe(150000);
 });

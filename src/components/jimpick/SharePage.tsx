@@ -1,8 +1,12 @@
+import { InterimClaimPanel } from "./InterimClaimPanel";
+import { storagePaymentPlan } from "@/lib/storage-payment";
 import { routeDistanceText } from "@/lib/route-fields";
 import { Button } from "@/components/ui/button";
 import { CardReservationChoice } from "./CardReservation";
 import { TmapAddress } from "./TmapAddress";
 import { BalanceClaimPanel } from "./BalanceClaimPanel";
+import { BalanceThanks } from "./BalanceThanks";
+import { storageSettlement } from "@/lib/jimpick";
 import { customerPaymentDue, sheetPlannedDeposit } from "@/lib/customer-payment";
 import { CharacterImg } from "./CharacterGuide";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -192,6 +196,7 @@ function SharePageContent() {
   /** 「입금했습니다」 알림 상태 — 이 기기에도 기억해 두어 새로고침해도 유지됩니다 */
   const claimLock = useRef(false);
   const [claimSent, setClaimSent] = useState(false);
+  const [balanceThanks, setBalanceThanks] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
   /** 토큰이 바뀐 뒤 도착한 이전 링크 응답이 새 견적 상태를 덮어쓰지 않게 합니다 */
@@ -201,7 +206,7 @@ function SharePageContent() {
     if (tokenRef.current === reqToken) setLink(info);
   };
   // 금액·단계·차수가 바뀌면 고객이 다시 확인해야 합니다.
-  const balanceKey = link?.ok ? `${link.total ?? 0}|${link.depositPaid ?? 0}|${link.balancePaid ?? 0}|${link.interimPaid ?? 0}|${link.paymentStatus ?? ""}|${link.sheetVersion ?? ""}` : "";
+  const balanceKey = link?.ok ? `${link.total ?? 0}|${link.depositPaid ?? 0}|${link.balancePaid ?? 0}|${link.interimPaid ?? 0}|${link.plannedInterim ?? 0}|${link.paymentStatus ?? ""}|${link.sheetVersion ?? ""}` : "";
   useEffect(() => {
     try {
       setClaimSent(localStorage.getItem(`jimpick.deposit.claim.${token}`) === "1");
@@ -216,7 +221,7 @@ function SharePageContent() {
     const { claimCustomerDeposit } = await import("@/lib/deposit.functions");
     const r = await claimCustomerDeposit({ data: { token: reqToken, kind: "balance", confirmed: true, seenAmount: amount } });
     if (tokenRef.current !== reqToken) return { ok: false, error: "다른 견적서가 열렸습니다. 다시 확인해 주세요." };
-    if (r.ok) setLink((current) => (current?.ok ? { ...current, balanceClaimPending: true, canClaimBalance: false } : current));
+    if (r.ok) { setLink((current) => (current?.ok ? { ...current, balanceClaimPending: true, canClaimBalance: false } : current)); setBalanceThanks(true); }
     void getTermsLink({ data: { token: reqToken } }).then(setLinkFor(reqToken)).catch(() => {});
     return r.ok ? { ok: true } : { ok: false, error: r.error };
   };
@@ -423,6 +428,7 @@ function SharePageContent() {
   const depositClaimSlot = (() => {
     if (!hasData || (link?.reservationPaymentChoice ?? paymentChoice) === "onsite_card") return null;
     const due = customerPaymentDue(total, paidDeposit, link?.balancePaid ?? 0, link?.paymentStatus ?? "unpaid", sheetPlannedDeposit(total, validLink ? link.sheetSnapshot : null), link?.interimPaid ?? 0);
+    const interimPlan = storagePaymentPlan({ total, plannedDeposit: sheetPlannedDeposit(total, link?.sheetSnapshot), plannedInterim: link?.plannedInterim ?? 0, depositPaid: paidDeposit, interimPaid: link?.interimPaid ?? 0, balancePaid: link?.balancePaid ?? 0 });
     const label = due.kind === "balance" ? "잔금" : "예약금";
     const errorBox = claimError && (
       <div className="mt-2 rounded-[12px] bg-[#FBEAEA] p-2.5 text-[15px] font-bold text-[#D95C5C]">{claimError}</div>
@@ -432,6 +438,9 @@ function SharePageContent() {
         <div className="text-center text-[16px] font-black text-[#3E9B78]">예약금 입금이 확인되었습니다</div>
       </div>
     );
+    if (storageMove && (link?.plannedInterim ?? 0) > 0 && paidDeposit > 0 && interimPlan.interimDue > 0) {
+      return <div className="space-y-2">{confirmedDeposit}<div className="flex justify-between gap-3 py-2 text-base font-bold"><span>중도금</span><span>{won(interimPlan.interimDue)}</span></div><p className="text-sm text-muted-foreground">출발지 작업 완료 후 · 보관 입고</p>{!ownerView && !staffMode && link?.canClaimInterim !== true && link?.interimClaimPending !== true && <p className="text-sm text-muted-foreground">출발지 작업이 끝나면 중도금 입금 버튼이 열립니다.</p>}{!ownerView && !staffMode && <InterimClaimPanel token={token} due={interimPlan.interimDue} pending={link?.interimClaimPending === true} canClaim={link?.canClaimInterim === true} onSaved={() => { setLink(current => current?.ok ? { ...current, interimClaimPending: true } : current); void getTermsLink({ data: { token } }).then(setLinkFor(token)).catch(() => {}); }} />}</div>;
+    }
     if (due.amount <= 0) {
       return (
         <div className="rounded-[14px] border border-[#BFE7CE] bg-[#F1FBF4] px-4 py-3.5">
@@ -443,9 +452,22 @@ function SharePageContent() {
     }
     if (due.kind === "balance") {
       const canClaim = !ownerView && !staffMode && link?.ok === true && link.canClaimBalance === true;
-      const balanceState = link?.ok && link.balanceClaimPending === true && !ownerView && !staffMode ? "pending" : canClaim ? "form" : "hidden";
+      const settle = sentSheet?.draft ? storageSettlement(sentSheet.draft) : null;
+      const settlePending = Boolean(settle?.deferred && !settle.ready);
+      const balanceState = link?.ok && link.balanceClaimPending === true && !ownerView && !staffMode ? "pending" : canClaim && !settlePending ? "form" : "hidden";
+      const paidSoFar = paidDeposit + (link?.interimPaid ?? 0) + (link?.balancePaid ?? 0);
       return <div className="space-y-2">
         {confirmedDeposit}
+        {settle?.deferred && sentSheet?.draft && (settlePending
+          ? <div className="rounded-[14px] border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-center text-[15px] font-bold text-[#B45309]" data-storage-settlement="pending">최종 정산 준비 중 · 보관 종료일이 확정되면 보관료와 남은 잔금을 안내해 드립니다.</div>
+          : <div className="space-y-1 rounded-[14px] border border-border bg-muted px-4 py-3 text-[15px]" data-storage-settlement="ready">
+              <div className="flex justify-between gap-3"><span>보관 기간</span><span className="font-bold">{ymd(sentSheet.draft.storageStart)} ~ {ymd(sentSheet.draft.storageEnd)} ({settle.days}일)</span></div>
+              <div className="flex justify-between gap-3"><span>보관료</span><span className="font-bold">{won(settle.fee ?? 0)}</span></div>
+              <div className="flex justify-between gap-3"><span>최종 정산금액</span><span className="font-bold">{won(total)}</span></div>
+              <div className="flex justify-between gap-3"><span>이미 받은 금액</span><span className="font-bold">{won(paidSoFar)}</span></div>
+              <div className="flex justify-between gap-3"><span>남은 잔금</span><span className="font-bold">{won(Math.max(0, total - paidSoFar))}</span></div>
+            </div>)}
+        {storageMove && (ownerView || staffMode) && <><p className="text-sm font-bold">{(link?.interimPaid ?? 0) > 0 ? `중도금 입금 확인 완료 · ${won(link?.interimPaid ?? 0)}` : "중도금: 금액 미정"}</p><p className="text-sm text-muted-foreground">중도금 · 출발지 작업 완료 후 / 잔금 · 도착지 작업 완료 후</p></>}
         <div className="flex items-center justify-between py-2 text-base font-bold text-foreground"><span>잔금</span><span>{won(due.amount)}</span></div>
         {paidDeposit > 0 && <BalanceClaimPanel state={balanceState} amount={due.amount} storage={storageMove} resetKey={`${token}|${balanceKey}|${due.amount}`} onSubmit={sendBalanceClaim} />}
       </div>;
@@ -581,7 +603,8 @@ function SharePageContent() {
   );
 
   if (loading) {
-    return shell(
+    if (balanceThanks) return <BalanceThanks />;
+  return shell(
       <div className="py-24 text-center text-[16px] font-semibold text-[#6B7280]">
         불러오는 중...
       </div>,

@@ -1,7 +1,7 @@
 /**
  * 이사 전날 안내 문자 상태 칸 (사장님용).
  *
- * 예약이 확정되면 이사 전날 18시(한국시간)에 서버가 스스로 보냅니다.
+ * 예약이 확정되면 이사 전날 13시(한국시간, 서비스 관리자 본인 업체만)에 서버가 스스로 보냅니다.
  * 여기서는 실제 저장된 상태만 보여 주고, 실패·확인 필요 건만 다시 보냅니다.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -179,7 +179,7 @@ export function ReminderPanel({ estimateId }: { estimateId: string }) {
                     ? ["accepted", "delivered", "success"].includes(r.status)
                       ? "안내문자 다시 보내기"
                       : "지금 안내문자 보내기"
-                    : "문자로 보내기"}
+                    : "휴대폰 문자로 보내기"}
                 </Button>
               )}
             </div>
@@ -199,7 +199,7 @@ export function ReminderPanel({ estimateId }: { estimateId: string }) {
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" disabled={busy} onClick={() => setSelected(null)}>취소</Button>
             <Button variant="staff" disabled={busy || !message} onClick={() => { if (selected) void retry(selected); }}>
-              {busy ? "처리 중…" : isAdmin ? "이 내용으로 발송" : "문자 앱 열기 · 번호/문구 복사"}
+              {busy ? "처리 중…" : isAdmin ? "이 내용으로 발송" : "휴대폰 문자로 보내기"}
             </Button>
           </div>
         </DialogContent>
