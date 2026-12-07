@@ -72,7 +72,7 @@ app.get("/health", (_req, res) => {
   res.json({
     ok: true,
     service: "aligo-sms-proxy",
-    capabilities: ["sms-cards-v1", "service-fix-v1", "aligo-result-v1", "sender-claim-v1"],
+    capabilities: ["sms-cards-v1", "service-fix-v1", "aligo-result-v1", "sender-claim-v1", "trial-code-v1"],
     dbConfigured: !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY),
     time: new Date().toISOString(),
   });
@@ -125,6 +125,25 @@ app.post("/send-service-fix-notice", async (req, res) => {
     return res.json({ ok: true, result_code: 1, msg_id: result.msgId, msg_type: result.msgType, success_cnt: result.successCount });
   } catch {
     return res.status(503).json({ ok: false, error: "운영 통보 연결 오류" });
+  }
+});
+
+// 무료체험 휴대폰 인증번호. 서비스 발신번호로만, 정해진 문구만 보냅니다.
+app.post("/send-trial-code", async (req, res) => {
+  if (!checkSecret(req, res)) return;
+  const sender = normalizePhone(process.env.ALIGO_SENDER);
+  if (!/^0[0-9]{8,10}$/.test(sender)) return res.status(503).json({ ok: false, error: "운영 발신정보를 확인할 수 없습니다." });
+  const to = normalizePhone(req.body?.to);
+  const text = String(req.body?.text ?? "");
+  if (!isPhone(to) || !/^\[견적잇\] 인증번호 [0-9]{6}\n무료체험 시작을 위한 번호입니다\. 다른 사람에게 알려주지 마세요\.$/.test(text)) {
+    return res.status(400).json({ ok: false, error: "인증 문자 내용이 올바르지 않습니다." });
+  }
+  try {
+    const result = await sendAligo({ to, text, title: "견적잇 인증번호", sender });
+    if (!result.ok) return res.status(502).json({ ok: false, result_code: result.code ?? -1, error: result.error });
+    return res.json({ ok: true, result_code: 1, msg_id: result.msgId });
+  } catch {
+    return res.status(503).json({ ok: false, error: "인증 문자 연결 오류" });
   }
 });
 

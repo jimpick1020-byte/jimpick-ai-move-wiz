@@ -1,5 +1,6 @@
 import { CardReservationPanel } from "./CardReservation";
 import { TmapAddress } from "./TmapAddress";
+import { TrialPhoneVerify } from "./TrialPhoneVerify";
 import { activeHouseOf, houseLabel, roomHouse } from "@/lib/house-workspace";
 import { PaymentSmsButton } from "./PaymentSmsButton";
 import { extraLadderIncluded } from '@/lib/multi-origin';
@@ -929,7 +930,10 @@ export function HomeScreen() {
             견적잇 서비스 관리자
           </div>
         )}
-        {!entitlement?.isSuperAdmin && blocked && (
+        {!entitlement?.isSuperAdmin && blocked && entitlement?.needsPhoneVerification && (
+          <TrialPhoneVerify onSubscribe={() => setScreen("subscription")} />
+        )}
+        {!entitlement?.isSuperAdmin && blocked && !entitlement?.needsPhoneVerification && (
           <div className="rounded-2xl border border-[#FCA5A5] bg-[#FBEAEA] p-4">
             <div className="text-sm font-bold text-[#D95C5C] break-keep">
               {TRIAL_EXPIRED_MESSAGE}
@@ -994,7 +998,7 @@ export function HomeScreen() {
         <div
           onClick={() => {
             if (blocked) {
-              toast.error(TRIAL_EXPIRED_MESSAGE);
+              toast.error(entitlement?.message ?? TRIAL_EXPIRED_MESSAGE);
               setScreen("subscription");
               return;
             }

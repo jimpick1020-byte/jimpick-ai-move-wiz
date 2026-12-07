@@ -12,6 +12,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { NEW_TRIAL_DAYS } from "./payapp-test";
+import { TRIAL_VERIFY_MESSAGE } from "./trial-phone";
 
 /** 무료체험 기간 (일) */
 export const TRIAL_DAYS = NEW_TRIAL_DAYS;
@@ -57,6 +58,8 @@ export interface Entitlement {
   smsMessage?: string;
   /** 막혔을 때 보여 줄 안내 */
   message?: string;
+  /** 휴대폰 인증 전이라 체험이 아직 시작되지 않았는지 */
+  needsPhoneVerification?: boolean;
 }
 
 interface SubRow {
@@ -67,6 +70,8 @@ interface SubRow {
   current_period_start: string;
   current_period_end: string;
   created_at: string;
+  trial_verification_required?: boolean | null;
+  trial_phone_verified_at?: string | null;
 }
 
 /** 무료 문자 사용량 (서버가 준 실제 값) */
@@ -148,6 +153,23 @@ export function computeEntitlement(
     };
   }
 
+  if (sub.trial_verification_required && !sub.trial_phone_verified_at) {
+    return {
+      allowed: false,
+      isSuperAdmin: false,
+      state: "expired",
+      trialEndsAt: null,
+      periodEnd: sub.current_period_end,
+      remainingMs: 0,
+      trialDaysLeft: 0,
+      ...sms,
+      canSendSms: false,
+      needsPhoneVerification: true,
+      smsMessage: TRIAL_VERIFY_MESSAGE,
+      message: TRIAL_VERIFY_MESSAGE,
+    };
+  }
+
   const end = trialEnd(sub);
   if (sub.status === "trialing" && end > now) {
     const outOfSms = quota.limited && quota.remaining <= 0;
@@ -181,7 +203,7 @@ export function computeEntitlement(
 }
 
 const SELECT =
-  "plan, status, trial_started_at, trial_ends_at, current_period_start, current_period_end, created_at";
+  "plan, status, trial_started_at, trial_ends_at, current_period_start, current_period_end, created_at, trial_verification_required, trial_phone_verified_at";
 
 /** 지금 로그인한 계정의 이용 권한과 무료 문자 사용량을 서버에서 읽습니다 */
 export async function loadEntitlement(

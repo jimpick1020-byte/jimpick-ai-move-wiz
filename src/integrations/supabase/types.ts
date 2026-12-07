@@ -1945,7 +1945,9 @@ export type Database = {
           price: number
           status: Database["public"]["Enums"]["sub_status"]
           trial_ends_at: string | null
+          trial_phone_verified_at: string | null
           trial_started_at: string | null
+          trial_verification_required: boolean
           updated_at: string
           user_id: string
         }
@@ -1962,7 +1964,9 @@ export type Database = {
           price?: number
           status?: Database["public"]["Enums"]["sub_status"]
           trial_ends_at?: string | null
+          trial_phone_verified_at?: string | null
           trial_started_at?: string | null
+          trial_verification_required?: boolean
           updated_at?: string
           user_id: string
         }
@@ -1978,7 +1982,9 @@ export type Database = {
           price?: number
           status?: Database["public"]["Enums"]["sub_status"]
           trial_ends_at?: string | null
+          trial_phone_verified_at?: string | null
           trial_started_at?: string | null
+          trial_verification_required?: boolean
           updated_at?: string
           user_id?: string
         }
@@ -2135,6 +2141,40 @@ export type Database = {
           first_user_id?: string
           identity_hash?: string
           kind?: string
+        }
+        Relationships: []
+      }
+      trial_phone_codes: {
+        Row: {
+          attempts: number
+          code_hash: string
+          created_at: string
+          expires_at: string
+          id: string
+          phone_hash: string
+          user_id: string
+          verified_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          code_hash: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          phone_hash: string
+          user_id: string
+          verified_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          phone_hash?: string
+          user_id?: string
+          verified_at?: string | null
         }
         Relationships: []
       }
@@ -2594,6 +2634,10 @@ export type Database = {
       }
       start_storage_interim: {
         Args: { p_confirmed: boolean; p_estimate: string }
+        Returns: Json
+      }
+      start_verified_trial: {
+        Args: { _days: number; _phone_hash: string; _user_id: string }
         Returns: Json
       }
     }

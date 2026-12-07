@@ -54,3 +54,4 @@
 - Customer share-link server functions reject signed-in sessions via customer-link-guard and never count their views; the token link stays the customer credential.
 - MoveDateCalendar is shared by owner and customer flows (ratio-spacer cells, equal rows; customer shell overflow: clip keeps the sticky bar visible); this keeps both identical without clipping dates.
 - Customer origin entry stays single-house; additional house credentials share one intake request/estimate, token-isolated JSON and a locked revision-checked save RPC. Destination snapshots prevent stale cross-link overwrites; owner/sheet projections and origin-tagged rooms reuse existing cost calculation without duplicate destination charges.
+- Trial start requires SMS phone verification (trial_phone_codes, service-only; start_verified_trial RPC; proxy /send-trial-code with trial-code-v1 capability); unverified profile phones are never used for trial identity, preventing repeated or blocked trials.
