@@ -713,10 +713,6 @@ function HouseRows({ row, selected, onSelect }: { row: IntakeRow; selected: 1 | 
             {[["고객", cur.form.customerName], ["포장 종류", cur.form.moveType], ["이사일", [cur.form.moveDate, cur.form.moveTime].filter(Boolean).join(" ")], ["출발지", [cur.form.fromAddress, cur.form.fromDetail].filter(Boolean).join(" ")], ["출발지 평수", cur.form.fromSize], ["출발지 층수", cur.form.fromFloor != null ? `${cur.form.fromFloor}층` : ""], ["출발지 작업", cur.form.fromEnv ?? (cur.form.ladderFrom ? "사다리차" : "")], ["도착지", [cur.form.toAddress, cur.form.toDetail].filter(Boolean).join(" ")], ["도착지 평수", cur.form.toSize], ["메모", cur.form.memo]].map(([k, v]) => (
               <div key={k as string} className="flex gap-2"><span className="w-20 shrink-0 font-bold text-[#6B7280]">{k}</span><span className="font-bold">{(v as string) || "미입력"}</span></div>
             ))}
-            <div className="pt-1 font-bold text-[#6B7280]">방별 짐</div>
-            {Object.entries(cur.form.rooms ?? {}).map(([room, picks]) => (
-              <div key={room}><span className="font-black">{room}</span> {Object.keys(picks ?? {}).length ? Object.entries(picks ?? {}).map(([id, p]) => `${id} ${(p as { qty: number }).qty}개${(p as { disposal?: boolean }).disposal ? "(폐기)" : ""}`).join(", ") : "품목 없음"}</div>
-            ))}
           </div>
         </div>
       )}

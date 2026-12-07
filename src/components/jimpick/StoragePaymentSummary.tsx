@@ -7,7 +7,6 @@ export function StoragePaymentSummary({ total, plannedDeposit, plannedInterim, d
   return <div className="space-y-1.5 text-sm text-foreground" aria-label="보관이사 납부 내역">
     <div className="flex justify-between gap-3"><span>예정 예약금</span><strong>{won(plannedDeposit)}</strong></div>
     {depositPaid > 0 && <div className="flex justify-between gap-3"><span>예약금 입금 확인 완료</span><strong>{won(depositPaid)}</strong></div>}
-    {!hideInterim && <div className="flex justify-between gap-3"><span>중도금</span><strong>{p.plannedInterim > 0 ? won(p.plannedInterim) : "금액 미정"}</strong></div>}
     {!hideInterim && interimPaid > 0 && <div className="flex justify-between gap-3"><span>중도금 입금 완료</span><strong>{won(interimPaid)}</strong></div>}
     {!hideInterim && p.interimDue > 0 && <div className="flex justify-between gap-3"><span>받을 중도금</span><strong>{won(p.interimDue)}</strong></div>}
     {!hideInterim && <p className="text-xs text-muted-foreground">중도금 · 출발지 작업 완료 후</p>}

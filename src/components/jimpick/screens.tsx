@@ -5140,10 +5140,6 @@ export function OptionsScreen() {
         {storageOn && (
           <Card className="space-y-3">
             <div className="font-bold">보관 정보</div>
-            <Field label="중도금 (출발지 작업 완료 후)">
-              <MoneyInput value={draft.plannedInterim ?? 0} onChange={n => updateDraft({ plannedInterim: Math.max(0, Math.floor(n)) })} step={10000} />
-              {(draft.plannedInterim ?? 0) <= 0 && <p className="text-sm text-muted-foreground">중도금: 금액 미정</p>}
-            </Field>
             <Field label="보관 시작일">
               <TextInput
                 type="date"
@@ -6130,12 +6126,25 @@ export function Result() {
                 )}
               </div>
             ) : (
-              parts.map((p, i) => (
-                <div key={`${p.label}_${i}`} className="flex justify-between text-sm">
-                  <span className="text-[#6B7280]">{p.label}</span>
-                  <span className="font-semibold">{won(p.amount)}</span>
-                </div>
-              ))
+              parts.map((p, i) => {
+                const storageRow = usesStorage(draft) && p.label.startsWith("차 증차비용");
+                const interimAfter = usesStorage(draft) && (storageRow || (i === 0 && !parts.some(x => x.label.startsWith("차 증차비용"))));
+                return (
+                  <Fragment key={`${p.label}_${i}`}>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-[#6B7280]">{storageRow ? "이사 비용" : p.label}</span>
+                      <span className="font-semibold">{won(p.amount)}</span>
+                    </div>
+                    {/* 중도금은 전체 대금 중 미리 받는 금액이라 합계에 더하지 않습니다 */}
+                    {interimAfter && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-[#6B7280]">중도금 금액</span>
+                        <span className="font-semibold">{draft.plannedInterim == null ? "미설정" : won(draft.plannedInterim)}</span>
+                      </div>
+                    )}
+                  </Fragment>
+                );
+              })
             )}
             <div className="border-t border-[#E5E7EB] pt-2 mt-2 flex justify-between font-bold">
               <span>합계</span>
@@ -6423,7 +6432,7 @@ export function Result() {
                   />
                 </Field>
                 <Field label="예정 예약금"><div className="py-2 font-bold tabular-nums">{won(plannedDeposit(total))}</div></Field>
-                {usesStorage(draft) && <Field label="중도금 (출발지 작업 완료 후)"><MoneyInput value={draft.plannedInterim ?? 0} step={10000} onChange={n => updateDraft({ plannedInterim: Math.max(0, Math.floor(n)) })} />{(draft.plannedInterim ?? 0) <= 0 && <p className="text-sm text-muted-foreground">중도금: 금액 미정</p>}</Field>}
+                {usesStorage(draft) && <Field label="중도금 금액"><MoneyInput value={draft.plannedInterim ?? 0} step={10000} onChange={n => updateDraft({ plannedInterim: Math.max(0, Math.floor(n)) })} />{draft.plannedInterim == null && <p className="text-sm text-muted-foreground">중도금: 미설정</p>}</Field>}
                 {usesStorage(draft) && storagePaymentPlanError(total, plannedDeposit(total, draft.depositOverride), draft.plannedInterim ?? 0) && <p role="alert" className="text-sm text-destructive">{storagePaymentPlanError(total, plannedDeposit(total, draft.depositOverride), draft.plannedInterim ?? 0)}</p>}
                 <div className="flex items-center justify-between rounded-2xl bg-muted px-4 py-3">
                   <span className="text-sm font-bold text-muted-foreground">{usesStorage(draft) ? "예정 최종 잔금" : "잔금 (총액 − 예약금)"}</span>

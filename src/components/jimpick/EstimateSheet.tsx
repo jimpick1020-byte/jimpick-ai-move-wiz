@@ -577,14 +577,12 @@ export const EstimateSheet = forwardRef<HTMLDivElement, EstimateSheetProps>(func
           <MoneyRow label="기본 운송비" amount={transport} />
           <MoneyRow label="사다리차 비용" amount={ladderCost} />
           <MoneyRow label="추가 작업비" amount={optionFee} />
-          {usesStorage(draft) && (storageSettlement(draft).deferred && !storageSettlement(draft).ready
-            ? <div className="flex items-center justify-between gap-3 py-1.5 text-[16px]"><span className="text-[#6B7280]">보관비</span><span className="font-bold text-[#25282D]">보관료 별도 · 보관 종료 후 정산</span></div>
-            : <MoneyRow label="보관비" amount={storageFee} />)}
+          {usesStorage(draft) && !(storageSettlement(draft).deferred && !storageSettlement(draft).ready) && <MoneyRow label="보관비" amount={storageFee} />}
           <MoneyRow label="할인금액" amount={discount} tone="minus" />
           {(deposit > 0 || discount > 0) && (
             <div className="my-1.5 border-t border-dashed border-[#E5E7EB]" />
           )}
-          {onsiteCard ? <div className="py-1.5 text-base font-bold text-foreground">{payStatus === "completed" ? "결제 완료 · 남은 금액 0원" : `예약금 없음 · 현장 카드 결제 예정 ${won(total)}`}</div> : usesStorage(draft) ? <StoragePaymentSummary total={total} plannedDeposit={plannedDeposit(total, draft.depositOverride)} plannedInterim={draft.plannedInterim ?? 0} depositPaid={paid} interimPaid={paidInterim} balancePaid={paidBalance} hideInterim={forCustomer} /> : <><MoneyRow label={payment.planned ? "예정 예약금" : "예약금 입금 확인 완료"} amount={deposit} />{paidBalance > 0 && <MoneyRow label="잔금 입금 확인 완료" amount={paidBalance} />}<MoneyRow label={payment.planned ? "예정 잔금" : "남은 잔금"} amount={balance} />{paid + paidBalance > total && <MoneyRow label="초과입금" amount={paid + paidBalance - total} />}</>}
+          {onsiteCard ? <div className="py-1.5 text-base font-bold text-foreground">{payStatus === "completed" ? "결제 완료 · 남은 금액 0원" : `예약금 없음 · 현장 카드 결제 예정 ${won(total)}`}</div> : usesStorage(draft) ? <StoragePaymentSummary total={total} plannedDeposit={plannedDeposit(total, draft.depositOverride)} plannedInterim={draft.plannedInterim ?? 0} depositPaid={paid} interimPaid={paidInterim} balancePaid={paidBalance}  /> : <><MoneyRow label={payment.planned ? "예정 예약금" : "예약금 입금 확인 완료"} amount={deposit} />{paidBalance > 0 && <MoneyRow label="잔금 입금 확인 완료" amount={paidBalance} />}<MoneyRow label={payment.planned ? "예정 잔금" : "남은 잔금"} amount={balance} />{paid + paidBalance > total && <MoneyRow label="초과입금" amount={paid + paidBalance - total} />}</>}
 
           <div className="mt-3 flex items-center justify-between gap-3 rounded-[12px] border border-[#E5E7EB] bg-[#F7F8F5] px-3.5 py-3">
             <span className="shrink-0 text-[18px] font-black text-[#25282D]">총 견적금액</span>
