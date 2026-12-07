@@ -474,7 +474,7 @@ function SharePageContent() {
         {settle?.deferred && sentSheet?.draft && (settlePending
           ? <div className="rounded-[14px] border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-center text-[15px] font-bold text-[#B45309]" data-storage-settlement="pending">최종 정산 준비 중 · 보관 종료일이 확정되면 보관료와 남은 잔금을 안내해 드립니다.</div>
           : <div className="space-y-1 rounded-[14px] border border-border bg-muted px-4 py-3 text-[15px]" data-storage-settlement="ready">
-              <div className="flex justify-between gap-3"><span>보관 기간</span><span className="font-bold">{ymd(sentSheet.draft.storageStart)} ~ {ymd(sentSheet.draft.storageEnd)} ({settle.days}일)</span></div>
+              <div className="space-y-0.5"><div>보관 기간</div><div className="flex flex-wrap gap-x-1 font-bold"><span className="whitespace-nowrap">{ymd(sentSheet.draft.storageStart)}</span><span className="whitespace-nowrap">~ {ymd(sentSheet.draft.storageEnd)}</span></div><div className="whitespace-nowrap font-bold">총 {settle.days}일</div></div>
               <div className="flex justify-between gap-3"><span>보관료</span><span className="font-bold">{won(settle.fee ?? 0)}</span></div>
               <div className="flex justify-between gap-3"><span>최종 정산금액</span><span className="font-bold">{won(total)}</span></div>
               <div className="flex justify-between gap-3"><span>이미 받은 금액</span><span className="font-bold">{won(paidSoFar)}</span></div>

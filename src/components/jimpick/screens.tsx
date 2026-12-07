@@ -129,6 +129,12 @@ import {
 } from "./ui";
 import { MoveDateCalendar, type CalendarBooking } from "./MoveDateCalendar";
 import { HomeContractCalendar } from "./HomeContractCalendar";
+
+/** 이사 날짜 문자열을 달력 키(YYYY-MM-DD)로 맞춥니다. */
+function homeDayKey(value?: string | null): string {
+  const m = String(value ?? "").match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+  return m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : "";
+}
 import {
   DEFAULT_SIZE_PRESETS,
   resolvePreset,
@@ -631,6 +637,7 @@ export function HomeScreen() {
   const [companyName, setCompanyName] = useState<string | null>(null);
   /** 「새 견적 작성」을 눌렀을 때 작성 중 견적을 지울지 물어보는 창 */
   const [askNewEstimate, setAskNewEstimate] = useState(false);
+  const [homeSelectedDate, setHomeSelectedDate] = useState<string | null>(null);
   const [contractBookings, setContractBookings] = useState<Record<string, import("@/lib/terms.functions").ReservationRow[]>>({});
   const homeIntakeRows = useIntakeRequests();
   const visitBookings = useMemo(() => homeIntakeRows.filter((r) => r.visit_status === "scheduled" && r.visit_date && !r.cancelled_at), [homeIntakeRows]);
@@ -800,6 +807,10 @@ export function HomeScreen() {
     payment_completed: [],
   };
   const homeTerms = latestTermsByEstimate(termsRows);
+  const homeDateIds = homeSelectedDate ? new Set((contractBookings[homeSelectedDate] ?? []).map(b => b.estimateId)) : null;
+  const inHomeDate = (e: Estimate) => !homeDateIds || homeDateIds.has(e.id) || homeDayKey(e.moveDate) === homeSelectedDate;
+  let storageInScope = false;
+  let interimInScope = 0;
   const seenStageEstimates = new Set<string>();
   for (const estimate of estimates) {
     if (seenStageEstimates.has(estimate.id) || stats.excludedIds.has(estimate.id)) continue;
@@ -807,6 +818,10 @@ export function HomeScreen() {
     const row = homeTerms.find((item) => item.estimateId === estimate.id);
     const reviewStages = homeReviewStages(row ?? {});
     if (!stats.currentIds.has(estimate.id) && !reviewStages.length) continue;
+    if (usesStorage(estimate) && inHomeDate(estimate)) {
+      storageInScope = true;
+      if (reviewStages.includes("interim_waiting")) interimInScope += 1;
+    }
     const stage = homeReservationStageOf({
       reservationPaymentChoice: row?.reservationPaymentChoice, cardRequestedAt: row?.cardRequestedAt, cardConfirmedAt: row?.cardConfirmedAt,
       paymentStatus: row?.paymentStatus,
@@ -1064,7 +1079,7 @@ export function HomeScreen() {
             <div className="text-[17px] font-bold">견적 현황</div>
           </div>
           <div className="grid grid-cols-2 gap-2 text-center">
-            {(["estimate_notice", "deposit_waiting", "reservation_confirmed", "payment_completed", "balance_waiting", "interim_waiting"] as const).filter(stage => stage !== "interim_waiting" || stageCounts.interim_waiting > 0).map((stage) => (
+            {(["estimate_notice", "deposit_waiting", "reservation_confirmed", "payment_completed", "interim_waiting", "balance_waiting"] as const).filter(stage => stage !== "interim_waiting" || storageInScope).map((stage) => (
               <Button
                 type="button"
                 key={stage}
@@ -1073,10 +1088,10 @@ export function HomeScreen() {
                   setOpenStage(stage);
                   setOpenStageMonths(nearestStageMonth(stageLists[stage]));
                 }}
-                className={`h-auto min-w-0 flex-col rounded-[14px] bg-muted py-3 active:scale-[0.98] ${(stage === "balance_waiting" || stage === "interim_waiting") ? "col-span-2" : ""}`}
+                className={`h-auto min-w-0 flex-col rounded-[14px] bg-muted py-3 active:scale-[0.98] ${(stage === "balance_waiting" && !storageInScope) ? "col-span-2" : ""}`}
               >
                 <div className="text-2xl font-black text-foreground">
-                  {statsReady ? stageCounts[stage] : "…"}
+                  {statsReady ? (stage === "interim_waiting" ? interimInScope : stageCounts[stage]) : "…"}
                 </div>
                 <div className="mt-0.5 text-[14px] text-muted-foreground">{HOME_STAGE_LABEL[stage]}</div>
               </Button>
@@ -1190,7 +1205,7 @@ export function HomeScreen() {
         )}
 
 
-        <HomeContractCalendar onOpenVisit={v => void openVisit(v)} visits={visitBookings} bookings={contractBookings} companyName={companyName ?? ""} onOpenBooking={openContractBooking} onCancelled={() => { loadContractSchedule(); window.dispatchEvent(new Event("jimpick:payment-updated")); }} />
+        <HomeContractCalendar onSelectDate={setHomeSelectedDate} onOpenVisit={v => void openVisit(v)} visits={visitBookings} bookings={contractBookings} companyName={companyName ?? ""} onOpenBooking={openContractBooking} onCancelled={() => { loadContractSchedule(); window.dispatchEvent(new Event("jimpick:payment-updated")); }} />
       </div>
       <BottomNav />
     </MobileShell>

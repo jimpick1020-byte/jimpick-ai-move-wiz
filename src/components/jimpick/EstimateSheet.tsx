@@ -543,12 +543,13 @@ export const EstimateSheet = forwardRef<HTMLDivElement, EstimateSheetProps>(func
               <Package className="h-[20px] w-[20px] text-[#25282D]" strokeWidth={2} />
               <span className="text-[17px] font-black text-[#25282D]">보관 정보</span>
             </div>
-            <div className="flex items-center justify-between gap-3 py-1.5">
-              <span className="shrink-0 text-[16px] text-[#6B7280]">보관 기간</span>
-              <span className="min-w-0 text-right text-[16px] font-bold text-[#25282D]">
-                {draft.storageStart ? ymd(draft.storageStart) : "-"} ~ {draft.storageEnd ? ymd(draft.storageEnd) : "-"}
-                ({Math.max(0, storageDays(draft.storageStart, draft.storageEnd))}일)
-              </span>
+            <div className="py-1.5">
+              <div className="text-[16px] text-[#6B7280]">보관 기간</div>
+              <div className="mt-0.5 flex flex-wrap gap-x-1.5 text-[16px] font-bold text-[#25282D]">
+                <span className="whitespace-nowrap">{draft.storageStart ? ymd(draft.storageStart) : "-"}</span>
+                <span className="whitespace-nowrap">~ {draft.storageEnd ? ymd(draft.storageEnd) : "-"}</span>
+              </div>
+              <div className="whitespace-nowrap text-[16px] font-bold text-[#25282D]">총 {Math.max(0, storageDays(draft.storageStart, draft.storageEnd))}일</div>
             </div>
             <div className="flex items-center justify-between gap-3 py-1.5">
               <span className="shrink-0 text-[16px] text-[#6B7280]">하루 보관료</span>
@@ -559,7 +560,7 @@ export const EstimateSheet = forwardRef<HTMLDivElement, EstimateSheetProps>(func
             <div className="flex items-center justify-between gap-3 py-1.5">
               <span className="shrink-0 text-[16px] text-[#6B7280]">총 보관료</span>
               <span className="min-w-0 text-right text-[16px] font-bold tabular-nums text-[#25282D]">
-                {storageSettlement(draft).deferred ? (storageSettlement(draft).ready ? `${won(storageSettlement(draft).fee ?? 0)} (최종 정산)` : "보관료 별도 · 보관 종료 후 정산") : won(storageFeeOf(draft))}
+                {storageSettlement(draft).deferred ? (storageSettlement(draft).ready ? `${won(storageSettlement(draft).fee ?? 0)} (최종 정산)` : <><span className="whitespace-nowrap">보관료 별도 ·</span> <span className="whitespace-nowrap">보관 종료 후 정산</span></>) : won(storageFeeOf(draft))}
               </span>
             </div>
           </div>

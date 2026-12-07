@@ -58,7 +58,10 @@ export function HomeContractCalendar({
   onOpenBooking,
   onCancelled,
   onOpenVisit,
+  onSelectDate,
 }: {
+  /** 사용자가 날짜를 누르면 알립니다(null = 선택 해제/오늘로) */
+  onSelectDate?: (date: string | null) => void;
   bookings: Record<string, ReservationRow[]>;
   /** 방문 견적 일정 (고객 사전정보 요청) */
   visits?: IntakeRow[];
@@ -154,6 +157,7 @@ export function HomeContractCalendar({
   const goToday = () => {
     setView({ year: todayYear, month: todayMonth });
     setSelectedDate(today);
+    onSelectDate?.(null);
   };
 
   return (
@@ -203,7 +207,7 @@ export function HomeContractCalendar({
             <button
               type="button"
               key={cell.date}
-              onClick={() => setSelectedDate(cell.date)}
+              onClick={() => { setSelectedDate(cell.date); onSelectDate?.(cell.date); }}
               aria-label={`${cell.date}${dayBookings.length ? ` 계약 ${dayBookings.length}건` : ""}${cell.son ? " 손 없는 날" : ""}`}
               className="relative flex min-h-[64px] min-w-0 flex-col items-center pt-1"
             >
