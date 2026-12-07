@@ -4,7 +4,9 @@
  * 고객이 「입금했습니다」를 누르면 기록이 만들어지고,
  * 사장님은 기록별로 확인합니다. 확인 시 문자 발송이나 견적 금액 변경은 하지 않습니다.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { confirmOwnerInterim } from "@/lib/storage-payment.functions";
 import { toast } from "sonner";
 import {
   confirmDeposit,
@@ -20,17 +22,24 @@ const won = (n: number) => `${Number(n || 0).toLocaleString("ko-KR")}원`;
 
 export function DepositPanel({
   estimateId,
+  storage = false,
   onSaved,
 }: {
   estimateId: string;
+  storage?: boolean;
   onSaved?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<DepositRow[]>([]);
   const [working, setWorking] = useState<string | null>(null);
+  const locked = useRef(false);
+  const confirm = useServerFn(confirmDeposit);
+  const confirmInterim = useServerFn(confirmOwnerInterim);
+  const reject = useServerFn(rejectDeposit);
+  const list = useServerFn(listDeposits);
 
   const load = () => {
-    listDeposits({ data: { estimateId } })
+    list({ data: { estimateId } })
       .then((r) => {
         if (r.ok) setRows(r.rows);
       })
@@ -38,13 +47,13 @@ export function DepositPanel({
   };
   useEffect(() => {
     let alive = true;
-    listDeposits({ data: { estimateId } })
+    list({ data: { estimateId } })
       .then((r) => {
         if (alive && r.ok) setRows(r.rows);
       })
       .catch(() => {});
     const refresh = () => {
-      listDeposits({ data: { estimateId } }).then((r) => { if (alive && r.ok) setRows(r.rows); }).catch(() => {});
+      list({ data: { estimateId } }).then((r) => { if (alive && r.ok) setRows(r.rows); }).catch(() => {});
     };
     window.addEventListener("jimpick:payment-updated", refresh);
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
@@ -56,20 +65,25 @@ export function DepositPanel({
       document.removeEventListener("visibilitychange", onVisible);
       window.clearInterval(timer);
     };
-  }, [estimateId]);
+  }, [estimateId, list]);
 
   const paid = rows.filter((r) => r.status === "confirmed").reduce((s, r) => s + r.amount, 0);
   const pending = rows.filter(pendingReceipt);
-  const doConfirm = async (id: string) => {
-    if (working) return;
+  const doConfirm = async (receipt: DepositRow) => {
+    if (locked.current || (receipt.paymentKind === "interim" && !storage)) return;
+    const id = receipt.id;
+    locked.current = true;
     setWorking(id);
     try {
-      const r = await confirmDeposit({ data: { id } });
+      const r = receipt.paymentKind === "interim"
+        ? await confirmInterim({ data: { estimateId, receiptId: id } })
+        : await confirm({ data: { id } });
       if (r.ok) {
-        setRows((old) => old.map((row) => row.id === id ? { ...row, status: "confirmed", confirmedAt: new Date().toISOString() } : row));
-        toast.success(`입금 ${won(r.paid ?? 0)} 확인 완료`);
-        if (r.smsSent) toast.success("고객에게 예약금 안내 문자를 보냈습니다");
-        else if (r.smsError) toast.error("고객 안내 문자를 보내지 못했습니다", { description: r.smsError });
+        // Read the persisted timestamp/actor, never fabricate an audit stamp locally.
+        const refreshed = await list({ data: { estimateId } }).catch(() => null);
+        if (refreshed?.ok) setRows(refreshed.rows);
+        else toast.warning("입금 확인은 저장되었습니다. 최신 기록을 다시 불러와 주세요.");
+        toast.success(receipt.paymentKind === "interim" ? "중도금 입금 확인 완료" : `입금 ${won(receipt.amount)} 확인 완료`);
         onSaved?.();
         window.dispatchEvent(new Event("jimpick:payment-updated"));
       } else toast.error("확인 실패", { description: r.error ?? "" });
@@ -77,19 +91,22 @@ export function DepositPanel({
       toast.error("확인 실패", { description: error instanceof Error ? error.message : "다시 시도해 주세요" });
     } finally {
       setWorking(null);
+      locked.current = false;
       load();
     }
   };
 
   const doReject = async (id: string) => {
-    if (working) return;
+    if (locked.current) return;
+    locked.current = true;
     setWorking(id);
     try {
-      const r = await rejectDeposit({ data: { id } });
+      const r = await reject({ data: { id } });
       if (r.ok) toast.success("우리 고객 입금이 아닌 것으로 처리했습니다");
       else toast.error("처리 실패", { description: r.error ?? "" });
     } finally {
       setWorking(null);
+      locked.current = false;
       load();
       window.dispatchEvent(new Event("jimpick:payment-updated"));
     }
@@ -135,7 +152,7 @@ export function DepositPanel({
                       }
                     >
                       {r.status === "confirmed"
-                        ? "확인 완료"
+                        ? r.paymentKind === "interim" ? "중도금 입금 확인 완료" : "확인 완료"
                         : r.status === "rejected"
                           ? "제외"
                           : "확인 대기"}
@@ -156,16 +173,16 @@ export function DepositPanel({
                   {r.status === "confirmed" && r.paymentKind !== "interim" && <PaymentSmsButton estimateId={estimateId} receiptId={r.id} />}
                   {pendingReceipt(r) && (
                     <div className="mt-2 flex gap-2">
-                      {r.paymentKind !== "interim" && <Button onClick={() => void doConfirm(r.id)} disabled={working !== null} variant="outline" className="flex-1">
-                        {working === r.id ? "처리 중…" : r.paymentKind === "balance" ? "잔금 입금 확인" : "예약금 입금 확인"}
+                      {(r.paymentKind !== "interim" || storage) && <Button onClick={() => void doConfirm(r)} disabled={working !== null} variant={r.paymentKind === "interim" ? "customerBalance" : "outline"} className="h-auto min-h-11 flex-1 whitespace-normal">
+                        {working === r.id ? "저장 중…" : r.paymentKind === "interim" ? "중도금 입금 확인" : r.paymentKind === "balance" ? "잔금 입금 확인" : "예약금 입금 확인"}
                       </Button>}
-                      <button
+                      {r.paymentKind !== "interim" && <button
                         onClick={() => void doReject(r.id)}
-                        disabled={working === r.id}
+                        disabled={working !== null}
                         className="flex-1 rounded-xl bg-white py-2 font-bold text-[#6B7280] ring-1 ring-[#E5E7EB] disabled:opacity-50"
                       >
                         아님
-                      </button>
+                      </button>}
                     </div>
                   )}
                 </div>

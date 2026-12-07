@@ -7450,7 +7450,7 @@ export function History() {
                               </div>
                             );
                           })()}
-                        {ts.row?.reservationPaymentChoice === "onsite_card" ? <CardReservationPanel row={ts.row} onSaved={loadTerms} /> : ts.row && <DepositPanel estimateId={e.id} onSaved={loadTerms} />}
+                        {ts.row?.reservationPaymentChoice === "onsite_card" ? <CardReservationPanel row={ts.row} onSaved={loadTerms} /> : ts.row && <DepositPanel estimateId={e.id} storage={e.moveType === "보관이사" || e.storageEnabled === true} onSaved={loadTerms} />}
                         {ts.row && ts.row.reservationPaymentChoice !== "onsite_card" && (
                           <PaymentPanel
                             estimateId={e.id}

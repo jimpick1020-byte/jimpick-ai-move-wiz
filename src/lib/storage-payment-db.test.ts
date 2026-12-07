@@ -43,6 +43,41 @@ async function start() { return result("start_storage_interim('test',true)"); }
 async function claim(amount: number, seen = 1000000) { return result("claim_customer_interim('old-token',true,$1,$2)", [seen, amount]); }
 async function manual(amount: number, key = request, receipt: string | null = null) { return result("confirm_owner_interim('test',$1,$2,true,$3)", [amount, key, receipt]); }
 
+test("사진 232만원: 기존 100만원 중도금 기록만 확인·재조회·반복 요청, 실수납 123만원/잔금109만원", () => fixture(async () => {
+  await db.exec("UPDATE estimate_terms SET total=2320000; UPDATE deposit_records SET amount=230000 WHERE payment_kind='deposit'");
+  await start(); await claim(1000000);
+  const receipt = (await db.query<{ id: string }>("SELECT id FROM deposit_records WHERE payment_kind='interim'")).rows[0];
+  if (!receipt) throw new Error("receipt missing");
+  expect(await money()).toMatchObject({ deposit_paid: 230000, interim_paid: 0 });
+  const before = await money();
+  expect(storagePaymentPlan({ total: before.total, plannedDeposit: 230000, depositPaid: Number(before.deposit_paid), interimPaid: Number(before.interim_paid) }).remaining).toBe(2090000);
+  expect((await result("confirm_payment_receipt($1)", [receipt.id])).ok).toBe(true);
+  const audit = (await db.query<{ amount: number; confirmed_at: Date; confirmed_by: string; status: string }>("SELECT amount,confirmed_at,confirmed_by,status FROM deposit_records WHERE id=$1", [receipt.id])).rows;
+  expect(audit[0]).toMatchObject({ amount: 1000000, confirmed_by: owner, status: "confirmed" });
+  expect(audit[0]?.["confirmed_at"]).toBeInstanceOf(Date);
+  await Promise.all([result("confirm_payment_receipt($1)", [receipt.id]), result("confirm_payment_receipt($1)", [receipt.id])]);
+  expect((await db.query("SELECT amount,confirmed_at,confirmed_by,status FROM deposit_records WHERE id=$1", [receipt.id])).rows).toEqual(audit);
+  expect((await db.query("SELECT id FROM deposit_records WHERE payment_kind='interim'")).rows).toHaveLength(1);
+  const m = await money();
+  expect(m).toMatchObject({ total: 2320000, deposit_paid: 230000, interim_paid: 1000000, balance_paid: 0, payment_status: "partial" });
+  expect(storagePaymentPlan({ total: m.total, plannedDeposit: 230000, depositPaid: Number(m.deposit_paid), interimPaid: Number(m.interim_paid) })).toMatchObject({ paid: 1230000, remaining: 1090000 });
+  const receipts = (await db.query<{ id: string; amount: number; status: string }>("SELECT id,amount,status FROM deposit_records WHERE payment_kind='interim'")).rows;
+  expect(homeReviewStages({ paymentReceipts: receipts.map(r => ({ ...r, paymentKind: "interim", source: "customer_claim", paymentMethod: "bank_transfer", depositorName: "가상" })) })).toEqual([]);
+}));
+test("existing interim acknowledgement refuses general move, other owner and rejected record", () => fixture(async () => {
+  await start(); await claim(1000000);
+  const receipt = (await db.query<{ id: string }>("SELECT id FROM deposit_records WHERE payment_kind='interim'")).rows[0];
+  if (!receipt) throw new Error("receipt missing");
+  await db.query("SELECT set_config('test.uid',$1,true)", ["22222222-2222-4222-8222-222222222222"]);
+  expect((await result("confirm_payment_receipt($1)", [receipt.id])).ok).toBe(false);
+  await db.query("SELECT set_config('test.uid',$1,true)", [owner]);
+  await db.exec("UPDATE estimate_terms SET storage_payment_enabled=false");
+  expect((await result("confirm_payment_receipt($1)", [receipt.id])).ok).toBe(false);
+  await db.exec("UPDATE estimate_terms SET storage_payment_enabled=true; UPDATE deposit_records SET status='rejected' WHERE payment_kind='interim'");
+  expect((await result("confirm_payment_receipt($1)", [receipt.id])).ok).toBe(false);
+  expect((await money()).interim_paid).toBe(0);
+}));
+
 test("plan only: remaining 1,902,000; no payment or calendar changes; origin stage is explicit", () => fixture(async () => {
   expect(await money()).toMatchObject({ total: 2002000, planned_interim: 1000000, interim_paid: 0, payment_status: "deposit_paid" });
   expect((await claim(1000000)).ok).toBe(false);
