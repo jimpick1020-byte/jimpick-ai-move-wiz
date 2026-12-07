@@ -41,3 +41,4 @@
 - Subscription price lives only in subscription-price.ts; each payapp order stores its consented amount, notices match that order, and new registrations refuse non-current amounts, so price changes never re-bill old consents.
 - Money/quantity inputs use formatThousands/parseThousands with onFormatted (display commas, stored digits).
 - Route distance/duration use route-fields.ts (routeManualKey marks owner-entered values per coordinates so late auto-routing never overwrites them); customer and staff links overlay them from the latest estimate_drafts payload via route-latest.server.ts, because final saves do not rewrite terms snapshots.
+- Trial start requires SMS phone verification (trial_phone_codes, service-only; start_verified_trial RPC; proxy /send-trial-code with trial-code-v1 capability); unverified profile phones are never used for trial identity, preventing repeated or blocked trials.
