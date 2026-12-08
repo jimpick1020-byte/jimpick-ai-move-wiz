@@ -6068,6 +6068,12 @@ export function Result() {
                     step={10000}
                   />
                 </Field>
+                {usesStorage(draft) && (
+                  <Field label="중도금 금액">
+                    <MoneyInput value={draft.plannedInterim ?? 0} step={10000} onChange={(n) => updateDraft({ plannedInterim: Math.max(0, Math.floor(n)) })} />
+                    <p className="text-xs text-muted-foreground">{draft.plannedInterim == null ? "중도금: 미설정 · " : ""}합계에는 더해지지 않아요</p>
+                  </Field>
+                )}
                 {calc.parts
                   .filter((p) => ["사다리차 비용", "옵션 비용", "보관료"].includes(p.label))
                   .map((p) => (
