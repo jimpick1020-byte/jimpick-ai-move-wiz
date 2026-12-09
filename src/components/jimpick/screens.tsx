@@ -12,7 +12,7 @@ import { StaffSendScreen } from "./StaffSendScreen";
 import { paymentReview, paymentDiffNote, PAYMENT_REVIEW_BORDER } from "@/lib/payment-review";
 import { NotificationBell } from "./NotificationBell";
 import { isWaitingHistoryTarget } from "@/lib/history-focus";
-import { homeReservationStageOf, homeReviewStages, latestTermsByEstimate, HOME_STAGE_LABEL, type HomeReservationStage } from "@/lib/home-reservation-stage";
+import { homeReservationStageOf, homeReviewStages, homeInterimEligible, latestTermsByEstimate, HOME_STAGE_LABEL, type HomeReservationStage } from "@/lib/home-reservation-stage";
 import { WorkerContacts } from "./WorkerContacts";
 import { workerSmsHref, type WorkerContact } from "@/lib/worker-contact";
 import { RoomPickedStrip } from "./RoomPickedStrip";
@@ -808,8 +808,7 @@ export function HomeScreen() {
     payment_completed: [],
   };
   const homeTerms = latestTermsByEstimate(termsRows);
-  const homeDateIds = homeSelectedDate ? new Set((contractBookings[homeSelectedDate] ?? []).map(b => b.estimateId)) : null;
-  const inHomeDate = (e: Estimate) => !homeDateIds || homeDateIds.has(e.id) || homeDayKey(e.moveDate) === homeSelectedDate;
+  const homeBookingByEstimate = new Map(Object.values(contractBookings).flat().map(booking => [booking.estimateId, booking]));
   let storageInScope = false;
   let interimInScope = 0;
   const seenStageEstimates = new Set<string>();
@@ -817,9 +816,10 @@ export function HomeScreen() {
     if (seenStageEstimates.has(estimate.id) || stats.excludedIds.has(estimate.id)) continue;
     seenStageEstimates.add(estimate.id);
     const row = homeTerms.find((item) => item.estimateId === estimate.id);
-    const reviewStages = homeReviewStages(row ?? {});
+    const interimEligible = homeInterimEligible(homeBookingByEstimate.get(estimate.id), row ?? {}, homeSelectedDate);
+    const reviewStages = homeReviewStages(row ?? {}).filter(stage => stage !== "interim_waiting" || interimEligible);
     if (!stats.currentIds.has(estimate.id) && !reviewStages.length) continue;
-    if (usesStorage(estimate) && inHomeDate(estimate)) {
+    if (interimEligible) {
       storageInScope = true;
       if (reviewStages.includes("interim_waiting")) interimInScope += 1;
     }
@@ -833,7 +833,7 @@ export function HomeScreen() {
       depositClaimPending: Boolean(row?.depositClaimId),
       paymentReceipts: row?.paymentReceipts,
     });
-    const queues = reviewStages.length ? reviewStages : stage === "payment_completed" ? [] : [stage];
+    const queues = (reviewStages.length ? reviewStages : stage === "payment_completed" ? [] : [stage]).filter(queue => queue !== "interim_waiting" || interimEligible);
     for (const queue of queues) {
       stageCounts[queue] += 1;
       const depositPaid = Number(row?.depositPaid ?? 0);
