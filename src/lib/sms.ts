@@ -58,6 +58,7 @@ export interface EstimateSmsInput {
   fromFloor: number;
   toFloor: number;
   truck1t: number;
+  truck35t?: number;
   truck5t: number;
   ladder: number;
   /** 사다리차 위치 표기 — 예) "출발지·도착지" */
@@ -91,7 +92,7 @@ export function buildEstimateMessage(e: EstimateSmsInput): string {
     e.fromEnvText || e.toEnvText
       ? `출발 ${e.fromEnvText || `${e.fromFloor}층`} → 도착 ${e.toEnvText || `${e.toFloor}층`}`
       : `${e.workEnv} · ${e.fromFloor}층→${e.toFloor}층`,
-    `1톤 ${e.truck1t} · 5톤 ${e.truck5t} · 사다리 ${e.ladder}${e.ladderWhere ? ` (${e.ladderWhere})` : ""}`,
+    `1톤 ${e.truck1t}${(e.truck35t ?? 0) > 0 ? ` · 3.5톤 ${e.truck35t}` : ""} · 5톤 ${e.truck5t} · 사다리 ${e.ladder}${e.ladderWhere ? ` (${e.ladderWhere})` : ""}`,
     `작업 인원: 남자 ${e.workers}명 · 주방 ${e.kitchenStaff}명`,
   ];
   if (e.storageText) lines.push(e.storageText);

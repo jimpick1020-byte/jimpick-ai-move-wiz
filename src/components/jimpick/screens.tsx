@@ -295,6 +295,7 @@ import { builtinItemOf } from "@/lib/shared-item-builtin";
 import { saveEditedSheet } from "@/lib/sheet-edit.functions";
 import { protectAppUpdate } from "@/lib/update-safety";
 import { useServerFn } from "@tanstack/react-start";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { printSheet } from "@/lib/sheet-export";
 import { buildEstimateMessage, isSendablePhone, smsHref, hasSmsApp } from "@/lib/sms";
 import { checkSendable, type MissingField } from "@/lib/send-check";
@@ -2200,6 +2201,13 @@ export function Step3() {
 // ============ Step 5: Vehicles (저장된 내부 키 step4 유지) ============
 export function Step4() {
   const { draft, updateDraft, setScreen } = useApp();
+  const [companyTruck35Price, setCompanyTruck35Price] = useState<number | null>(null);
+  const readVehicleDefaults = useServerFn(getCompanyDefaults);
+  useEffect(() => {
+    let alive = true;
+    void readVehicleDefaults().then(r => { if (alive && r.ok) setCompanyTruck35Price(r.data.truck35Price ?? null); }).catch(() => {});
+    return () => { alive = false; };
+  }, [readVehicleDefaults]);
   const ladderUnit = getPricing().ladder;
   const goNext = () => setScreen("options");
   const vehicles = [
@@ -2209,6 +2217,13 @@ export function Step4() {
       img: VEHICLE_IMG.truck1t,
       max: 10,
       val: draft.truck1t,
+    },
+    {
+      key: "truck35t" as const,
+      name: "3.5톤 차량",
+      img: VEHICLE_IMG.truck5t,
+      max: 10,
+      val: draft.truck35t ?? 0,
     },
     {
       key: "truck5t" as const,
@@ -2237,13 +2252,14 @@ export function Step4() {
               </div>
               <Counter
                 value={v.val}
-                onChange={(n) => updateDraft({ [v.key]: n } as any)}
+                onChange={(n) => updateDraft({ [v.key]: n, ...(v.key === "truck35t" && draft.truck35Price == null && companyTruck35Price != null ? { truck35Price: companyTruck35Price } : {}) })}
                 min={0}
                 max={v.max}
               />
             </div>
           </Card>
         ))}
+        {(draft.truck35t ?? 0) > 0 && draft.truck35Price == null && <p role="alert" className="text-sm text-destructive">3.5톤 운송료 미설정 · 설정에서 단가를 저장한 뒤 차량을 선택해 주세요.</p>}
         <Card selected={draft.ladderFrom || draft.ladderTo}>
           <div className="flex items-center gap-3 mb-3">
             <Art3D src={VEHICLE_IMG.ladder} alt="사다리차" size={56} />
@@ -5551,13 +5567,16 @@ export function Result() {
    */
   /** 품목·차량이 하나도 없고 금액이 0원이면 견적 완료를 막습니다 */
   const emptyEstimateBlocked = () => {
+    if ((draft.truck35t ?? 0) > 0 && draft.truck35Price == null && draft.transportOverride == null) {
+      toast.error("3.5톤 차량의 운송료를 입력해 주세요."); return true;
+    }
     const planError = storagePaymentPlanError(total, plannedDeposit(total, draft.depositOverride), usesStorage(draft) ? draft.plannedInterim ?? 0 : 0);
     if (planError) { toast.error(planError); return true; }
     const itemQty = (draft.rooms ?? []).reduce(
       (n, r) => n + Object.values(r.items ?? {}).reduce((m, q) => m + (Number(q) || 0), 0),
       0,
     );
-    const trucks = (Number(draft.truck1t) || 0) + (Number(draft.truck5t) || 0);
+    const trucks = (Number(draft.truck1t) || 0) + (Number(draft.truck35t) || 0) + (Number(draft.truck5t) || 0);
     if (itemQty === 0 && trucks === 0 && (Number(total) || 0) <= 0) {
       toast.error("품목과 차량이 없고 금액이 0원이라 견적을 완료할 수 없습니다. 4단계에서 품목을, 5단계에서 차량을 넣어 주세요.");
       return true;
@@ -5744,6 +5763,7 @@ export function Result() {
     .filter(
       (p) =>
         p.label !== "옵션 비용" &&
+        p.label !== "부가세 별도" &&
         p.label !== "보관료" &&
         p.label !== "사다리차 비용" &&
         !extraLabels.has(p.label),
@@ -5802,6 +5822,7 @@ export function Result() {
       fromFloor: draft.fromFloor,
       toFloor: draft.toFloor,
       truck1t: draft.truck1t,
+      truck35t: draft.truck35t ?? 0,
       truck5t: draft.truck5t,
       ladder: draft.ladder,
       ladderWhere:
@@ -5857,6 +5878,7 @@ export function Result() {
     specialTerms: draft.specialTerms ?? "",
     truckText: [
       draft.truck5t > 0 ? `5톤 트럭 ${draft.truck5t}대` : "",
+      (draft.truck35t ?? 0) > 0 ? `3.5톤 트럭 ${draft.truck35t}대` : "",
       draft.truck1t > 0 ? `1톤 트럭 ${draft.truck1t}대` : "",
       draft.ladder > 0 ? `사다리차 ${draft.ladder}대` : "",
     ]
@@ -5887,6 +5909,7 @@ export function Result() {
       durationMin: routeDuration(draft) ?? undefined,
       truckText: [
         draft.truck5t > 0 ? `5톤 트럭 ${draft.truck5t}대` : "",
+      (draft.truck35t ?? 0) > 0 ? `3.5톤 트럭 ${draft.truck35t}대` : "",
         draft.truck1t > 0 ? `1톤 트럭 ${draft.truck1t}대` : "",
       ]
         .filter(Boolean)
@@ -6241,6 +6264,9 @@ export function Result() {
                     onChange={(e) => updateDraft({ truck1t: Number(e.target.value) || 0 })}
                   />
                 </Field>
+                <Field label="3.5톤">
+                  <TextInput type="number" value={draft.truck35t ?? 0} onChange={e => updateDraft({ truck35t: Math.max(0, Number(e.target.value) || 0) })} />
+                </Field>
                 <Field label="5톤">
                   <TextInput
                     type="number"
@@ -6285,7 +6311,7 @@ export function Result() {
                 <div>출발 {sideConditionText(draft, "from") || "-"}</div>
               )}
               <div>
-                1톤 {draft.truck1t} · 5톤 {draft.truck5t} · 사다리 {draft.ladder}
+                1톤 {draft.truck1t} · 3.5톤 {draft.truck35t ?? 0} · 5톤 {draft.truck5t} · 사다리 {draft.ladder}
                 {(draft.ladderFrom || draft.ladderTo) &&
                   ` (${[draft.ladderFrom && "출발지", draft.ladderTo && "도착지"].filter(Boolean).join("·")}${
                     draft.ladderSeparate ? " · 별도" : ""
@@ -6455,6 +6481,10 @@ export function Result() {
                     step={10000}
                     onChange={(n) => updateDraft({ discount: n })}
                   />
+                </Field>
+                <Field label="부가세 별도 금액">
+                  <MoneyInput value={draft.vatAmount ?? 0} step={10000} onChange={n => updateDraft({ vatAmount: Math.max(0, n) })} />
+                  <p className="text-xs text-muted-foreground">입력한 부가세는 총 견적금액에 한 번 포함됩니다.</p>
                 </Field>
                 <Field label="예정 예약금"><div className="py-2 font-bold tabular-nums">{won(plannedDeposit(total))}</div></Field>
                 {usesStorage(draft) && <Field label="중도금 금액"><MoneyInput value={draft.plannedInterim ?? 0} step={10000} onChange={n => updateDraft({ plannedInterim: Math.max(0, Math.floor(n)) })} />{draft.plannedInterim == null && <p className="text-sm text-muted-foreground">중도금: 미설정</p>}</Field>}
@@ -8045,6 +8075,29 @@ export function SettingsScreen() {
   const { entitlement: settingsEnt } = useEntitlement();
   const [pricing, setPricing] = useState<Pricing>(DEFAULT_PRICING);
   const [savedPhone, setSavedPhone] = useState<string | null>(null);
+  const [truck35Price, setTruck35Price] = useState<number | null>(null);
+  const [vehicleLoaded, setVehicleLoaded] = useState(false);
+  const [vehicleMessage, setVehicleMessage] = useState<string | null>(null);
+  const readVehicleDefaults = useServerFn(getCompanyDefaults);
+  const saveVehicleDefaults = useServerFn(saveCompanyDefaults);
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    let alive = true;
+    void readVehicleDefaults().then(r => {
+      if (!alive) return;
+      if (!r.ok) { setVehicleMessage("3.5톤 단가를 읽지 못했습니다. 설정을 다시 열어 주세요."); return; }
+      setTruck35Price(r.data.truck35Price ?? null); setVehicleLoaded(true);
+    }).catch(() => { if (alive) setVehicleMessage("3.5톤 단가를 읽지 못했습니다. 설정을 다시 열어 주세요."); });
+    return () => { alive = false; };
+  }, [readVehicleDefaults]);
+  const vehicleSave = useMutation({
+    mutationFn: async () => {
+      const result = await saveVehicleDefaults({ data: { truck35Price } });
+      if (!result.ok) throw new Error("3.5톤 단가를 저장하지 못했습니다. 다시 시도해 주세요.");
+    },
+    onSuccess: () => { setVehicleMessage("3.5톤 단가를 저장했습니다. 다음 차량 선택부터 적용됩니다."); void queryClient.invalidateQueries({ queryKey: ["company-defaults"] }); },
+    onError: error => setVehicleMessage(error.message),
+  });
   useEffect(() => setPricing(getPricing()), []);
   const setP = (patch: Partial<Pricing>) => {
     const next = { ...pricing, ...patch };
@@ -8113,6 +8166,12 @@ export function SettingsScreen() {
                 onChange={(n) => setP({ truck1t: n })}
                 inputClassName="h-14 py-0 leading-[3.5rem] text-[18px] font-bold text-[#25282D]"
               />
+            </Field>
+            <Field label="3.5톤 차량">
+              <MoneyInput disabled={!vehicleLoaded || vehicleSave.isPending} value={truck35Price ?? 0} step={10000} onChange={n => { setTruck35Price(Math.max(0, Math.round(n))); setVehicleMessage(null); }} inputClassName="h-14 py-0 leading-[3.5rem] text-[18px] font-bold text-[#25282D]" />
+              {truck35Price == null && <p className="text-sm text-muted-foreground">단가 미설정 · 1대 기준 금액을 입력해 주세요.</p>}
+              <button type="button" disabled={!vehicleLoaded || vehicleSave.isPending || truck35Price == null} onClick={() => vehicleSave.mutate()} className="mt-2 w-full rounded-xl bg-primary py-3 font-bold text-primary-foreground disabled:opacity-50">{vehicleSave.isPending ? "저장 중…" : "3.5톤 단가 저장"}</button>
+              {vehicleMessage && <p role="status" className="mt-2 text-sm font-bold">{vehicleMessage}</p>}
             </Field>
             <Field label="5톤 차량">
               <MoneyInput

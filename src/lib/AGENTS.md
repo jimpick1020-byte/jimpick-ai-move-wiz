@@ -42,3 +42,6 @@
 - Money/quantity inputs use formatThousands/parseThousands with onFormatted (display commas, stored digits).
 - Route distance/duration use route-fields.ts (routeManualKey marks owner-entered values per coordinates so late auto-routing never overwrites them); customer and staff links overlay them from the latest estimate_drafts payload via route-latest.server.ts, because final saves do not rewrite terms snapshots.
 - Trial start requires SMS phone verification (trial_phone_codes, service-only; start_verified_trial RPC; proxy /send-trial-code with trial-code-v1 capability); unverified profile phones are never used for trial identity, preventing repeated or blocked trials.
+
+- VAT is an explicit draft vatAmount, added once by calcEstimate; applyVatPatch adjusts tax-inclusive totalOverride only by the VAT delta, preserving existing manual totals.
+- 3.5-ton unit prices live in owner-scoped profiles.truck35_price and are copied to draft truck35Price on selection; require a configured price or transport override before saving, preserving historic quotes.

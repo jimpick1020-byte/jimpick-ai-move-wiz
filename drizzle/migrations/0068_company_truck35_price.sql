@@ -1,0 +1,3 @@
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS truck35_price integer CHECK (truck35_price IS NULL OR truck35_price >= 0);
+GRANT SELECT (truck35_price), INSERT (truck35_price), UPDATE (truck35_price) ON public.profiles TO authenticated;
+COMMENT ON COLUMN public.profiles.truck35_price IS 'Company-entered 3.5-ton vehicle unit price; NULL means unconfigured. Drafts snapshot it to preserve historic quotes.';

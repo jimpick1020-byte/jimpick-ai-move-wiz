@@ -244,7 +244,7 @@ export const EstimateSheet = forwardRef<HTMLDivElement, EstimateSheetProps>(func
   const inline = (label: string, fields: SheetField[], children: ReactNode) => <SheetInlineEdit label={label} fields={fields} draft={{ ...draft, transportOverride: draft.transportOverride ?? transport, totalOverride: draft.totalOverride ?? total }} onSave={save}>{children}</SheetInlineEdit>;
   const field = (key: keyof Estimate, label: string, type: SheetField['type'] = 'text'): SheetField => ({ key, label, type });
   const transport = parts
-    .filter((p) => !["옵션 비용", "보관료", "사다리차 비용", "폐기물 처리비"].includes(p.label))
+    .filter((p) => !["옵션 비용", "보관료", "사다리차 비용", "폐기물 처리비", "부가세 별도"].includes(p.label))
     .reduce((s, p) => s + p.amount, 0);
   /** 사다리차 비용은 따로 한 줄로 보여 줍니다 */
   const ladderCost = parts
@@ -291,6 +291,7 @@ export const EstimateSheet = forwardRef<HTMLDivElement, EstimateSheetProps>(func
     [
       draft.truck5t > 0 ? `5톤 트럭${draft.truck5t > 1 ? ` ${draft.truck5t}대` : ""}` : "",
       draft.truck1t > 0 ? `1톤 트럭${draft.truck1t > 1 ? ` ${draft.truck1t}대` : ""}` : "",
+      (draft.truck35t ?? 0) > 0 ? `3.5톤 트럭 ${draft.truck35t}대` : "",
     ]
       .filter(Boolean)
       .join(" · ") || "미정";
@@ -455,7 +456,7 @@ export const EstimateSheet = forwardRef<HTMLDivElement, EstimateSheetProps>(func
         ))}
 
         {/* 차량 · 이사 유형 */}
-        {inline("차량·이사 유형", [field("truck5t", "5톤 트럭 대수", "number"), field("truck1t", "1톤 트럭 대수", "number"), { key: "moveType", label: "이사 유형", choices: ["포장이사", "반포장이사", "일반이사", "보관이사", "사무실이사"] }], (
+        {inline("차량·이사 유형", [field("truck1t", "1톤 트럭 대수", "number"), field("truck35t", "3.5톤 트럭 대수", "number"), field("truck5t", "5톤 트럭 대수", "number"), { key: "moveType", label: "이사 유형", choices: ["포장이사", "반포장이사", "일반이사", "보관이사", "사무실이사"] }], (
 <div className="flex divide-x divide-[#E5E7EB] rounded-[14px] bg-white shadow-[0_2px_10px_rgba(17,24,39,0.06)]">
           <Stat
             icon={<Truck className="h-[19px] w-[19px]" strokeWidth={2} />}
@@ -567,7 +568,7 @@ export const EstimateSheet = forwardRef<HTMLDivElement, EstimateSheetProps>(func
         ))}
 
         {/* 비용 상세 */}
-        {inline("금액", [field('transportOverride', '기본 운송비', 'number'), field('ladderFromPrice', '출발 사다리차 비용', 'number'), field('ladderToPrice', '도착 사다리차 비용', 'number'), field('discount', '할인금액', 'number'), field('totalOverride', '총 견적금액', 'number'), ...(usesStorage(draft) ? [field('plannedInterim', '중도금', 'number')] : [])], (
+        {inline("금액", [field('transportOverride', '기본 운송비', 'number'), field('ladderFromPrice', '출발 사다리차 비용', 'number'), field('ladderToPrice', '도착 사다리차 비용', 'number'), field('discount', '할인금액', 'number'), field('vatAmount', '부가세 별도 금액', 'number'), field('totalOverride', '총 견적금액', 'number'), ...(usesStorage(draft) ? [field('plannedInterim', '중도금', 'number')] : [])], (
 <div className="rounded-[14px] bg-white px-4 py-4 shadow-[0_2px_10px_rgba(17,24,39,0.06)]">
           <div className="mb-1.5 flex items-center gap-1.5">
             <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[#3578C8] text-[13px] font-black text-white">
@@ -580,6 +581,7 @@ export const EstimateSheet = forwardRef<HTMLDivElement, EstimateSheetProps>(func
           <MoneyRow label="추가 작업비" amount={optionFee} />
           {usesStorage(draft) && !(storageSettlement(draft).deferred && !storageSettlement(draft).ready) && <MoneyRow label="보관비" amount={storageFee} />}
           <MoneyRow label="할인금액" amount={discount} tone="minus" />
+          {draft.vatAmount != null && <MoneyRow label="부가세 별도" amount={Math.max(0, draft.vatAmount)} />}
           {(deposit > 0 || discount > 0) && (
             <div className="my-1.5 border-t border-dashed border-[#E5E7EB]" />
           )}

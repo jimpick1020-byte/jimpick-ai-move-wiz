@@ -47,7 +47,7 @@ export function repairStaffSheet(snapshot: StaffSheetSnapshot, source?: { draft?
     ...(str(d.toAddress) != null ? { toAddress: d.toAddress, toDetail: d.toDetail ?? "", toX: d.toX ?? null, toY: d.toY ?? null } : {}),
     ...(typeof d.fromFloor === "number" && typeof d.toFloor === "number" ? (() => { try { return { fromEnv: sideConditionText(d, "from"), toEnv: sideConditionText(d, "to") }; } catch { return {}; } })() : {}),
     ...(typeof d.truck1t === "number" || typeof d.truck5t === "number" ? { truckText: [
-      (d.truck5t ?? 0) > 0 ? `5톤 트럭 ${d.truck5t}대` : "", (d.truck1t ?? 0) > 0 ? `1톤 트럭 ${d.truck1t}대` : "",
+      (d.truck5t ?? 0) > 0 ? `5톤 트럭 ${d.truck5t}대` : "", (d.truck35t ?? 0) > 0 ? `3.5톤 트럭 ${d.truck35t}대` : "", (d.truck1t ?? 0) > 0 ? `1톤 트럭 ${d.truck1t}대` : "",
     ].filter(Boolean).join(" · ") } : {}),
     specialTerms: str(d.specialTerms) ?? snapshot.specialTerms,
   } : {};

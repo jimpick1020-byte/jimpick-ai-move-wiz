@@ -141,6 +141,9 @@ export interface Estimate {
   assignedWorkerIds?: string[];
   kitchenStaff: number;
   truck1t: number;
+  truck35t?: number;
+  /** Explicit company quote per 3.5-ton vehicle; missing is not a free vehicle. */
+  truck35Price?: number;
   truck5t: number;
   ladder: number;
   /** 사다리차 상세 */
@@ -231,6 +234,8 @@ export interface Estimate {
   reservationConfirmedAt?: number;
   /** 할인 금액 */
   discount?: number;
+  /** Owner-entered VAT, included once in the final quote. */
+  vatAmount?: number;
   /** 예약금 (잔금은 총액 − 예약금으로 계산합니다) */
   deposit?: number;
   /** Manually agreed reservation amount, separate from actual payment evidence. */
@@ -1421,6 +1426,18 @@ const num = (v: unknown) => {
   return Number.isFinite(n) ? n : 0;
 };
 
+/** totalOverride already includes VAT; apply only the change when editing VAT alone. */
+export function applyVatPatch(draft: Estimate, patch: Partial<Estimate>): Estimate {
+  const next = { ...draft, ...patch };
+  if (patch.vatAmount !== undefined) {
+    next.vatAmount = Math.max(0, Math.round(num(patch.vatAmount)));
+    if (patch.totalOverride === undefined && draft.totalOverride != null) {
+      next.totalOverride = Math.max(0, draft.totalOverride + next.vatAmount - Math.max(0, num(draft.vatAmount)));
+    }
+  }
+  return next;
+}
+
 /** 옵션 비용은 만 원 단위로 올려서 계산합니다 (155,000 → 160,000). */
 export const OPTION_PRICE_UNIT = 10000;
 export function roundUpOptionPrice(v: unknown): number {
@@ -1491,6 +1508,8 @@ export function calcEstimate(
   const truck5Fee = num(e.truck5t) > 0 ? pricing.truck5t : 0;
   const truck1Count = Math.max(0, num(e.truck1t));
   const truck1Fee = truck1Count * pricing.truck1t;
+  const truck35Count = Math.max(0, num(e.truck35t));
+  const truck35Fee = truck35Count * Math.max(0, num(e.truck35Price));
   const extraKm = Math.max(0, num(e.distanceKm) - pricing.baseKm);
   const distanceFee = Math.round(extraKm * pricing.perKm);
   // 계단 추가비는 각 장소가 「계단」으로 선택된 경우에만, 그 장소의 층수로만 계산합니다.
@@ -1515,7 +1534,7 @@ export function calcEstimate(
    * 사다리 금액은 사장님이 직접 넣는 값이라, 운송료를 직접 입력해 두었더라도
    * 옵션·보관료처럼 항상 따로 더해져야 합니다.
    */
-  const autoTransport = truck5Fee + truck1Fee + distanceFee + stairFee;
+  const autoTransport = truck5Fee + truck1Fee + truck35Fee + distanceFee + stairFee;
   const overridden = e.transportOverride !== null && e.transportOverride !== undefined;
   const transport = overridden ? num(e.transportOverride) : autoTransport;
 
@@ -1530,7 +1549,8 @@ export function calcEstimate(
   /** 할인 금액은 합계에서 바로 빼 줍니다 (총액이 자동으로 줄어듭니다) */
   const discount = Math.max(0, num(e.discount));
   // 폐기 품목과 과거에 저장된 폐기물 처리비는 총 견적금액에서 제외합니다.
-  const sum = transport + ladderFee + optionFee + storageFee + extras - discount;
+  const vatAmount = Math.max(0, Math.round(num(e.vatAmount)));
+  const sum = transport + ladderFee + optionFee + storageFee + extras - discount + vatAmount;
   const raw =
     e.totalOverride === null || e.totalOverride === undefined ? sum : num(e.totalOverride);
   const total = Math.max(0, Math.round(Number.isFinite(raw) ? raw : 0));
@@ -1540,6 +1560,7 @@ export function calcEstimate(
     : [
         { label: "기본 차량 비용 (5톤)", amount: truck5Fee },
         { label: `차 증차비용 (1톤 ${truck1Count}대)`, amount: truck1Fee },
+        { label: `차 증차비용 (3.5톤 ${truck35Count}대)`, amount: truck35Fee },
         {
           label: `거리 추가비 (${pricing.baseKm}km 초과 ${extraKm.toFixed(1)}km)`,
           amount: distanceFee,
@@ -1553,6 +1574,7 @@ export function calcEstimate(
       // 사다리차는 운송료를 직접 입력해도 항상 따로 보여 줍니다
       ...(ladderFee > 0 ? [{ label: "사다리차 비용", amount: ladderFee }] : []),
       ...(optionFee > 0 ? [{ label: "옵션 비용", amount: optionFee }] : []),
+      ...(e.vatAmount != null ? [{ label: "부가세 별도", amount: vatAmount }] : []),
       ...(storageFee > 0 ? [{ label: "보관료", amount: storageFee }] : []),
       ...(storageSettlement(e).deferred && !storageSettlement(e).ready ? [{ label: "보관료 별도 · 보관 종료 후 정산", amount: 0 }] : []),
       ...(e.extraCharges ?? []).map((x) => ({
@@ -1593,6 +1615,7 @@ export function newEstimate(): Estimate {
     workers: 2,
     kitchenStaff: 1,
     truck1t: 0,
+    truck35t: 0,
     truck5t: 0,
 
     ladder: 0,
@@ -2124,7 +2147,7 @@ export function JimpickProvider({ children }: { children: ReactNode }) {
       window.history.replaceState({ jpScreen: "login" }, "");
     },
     updateDraft: (patch) => setState((s) => {
-      const plain = { ...s.draft, ...patch };
+      const plain = applyVatPatch(s.draft, patch);
       const merged = applyLadderAuto(plain, patch);
       const next = merged === plain ? merged : {
         ...merged,

@@ -477,6 +477,13 @@
       "when": 1796668762520,
       "tag": "0067_security_warnings_cleanup",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796978135007,
+      "tag": "0068_company_truck35_price",
+      "breakpoints": true
     }
   ]
 }

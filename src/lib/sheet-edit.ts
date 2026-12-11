@@ -1,4 +1,4 @@
-import { calcEstimate, itemNameById, ITEM_CATALOG, usesStorage, type Estimate } from './jimpick';
+import { applyVatPatch, calcEstimate, itemNameById, ITEM_CATALOG, usesStorage, type Estimate } from './jimpick';
 import { storagePaymentPlanError } from './storage-payment';
 import { plannedDeposit } from './deposit-rule';
 import { isPlaceholderName, UNKNOWN_ITEM_NAME } from './shared-item-repair';
@@ -13,7 +13,10 @@ export function sheetRoomsOf(draft: Estimate) {
 }
 
 export function editedSheet(draft: Estimate, patch: Partial<Estimate>) {
-  const next = { ...draft, ...patch };
+  const next = applyVatPatch(draft, patch);
+  if ((next.truck35t ?? 0) > 0 && next.truck35Price == null && next.transportOverride == null) {
+    throw new Error('3.5톤 차량의 운송료를 입력해 주세요.');
+  }
   const { total, parts } = calcEstimate(next);
   next.total = total;
   next.deposit = plannedDeposit(total, next.depositOverride);
