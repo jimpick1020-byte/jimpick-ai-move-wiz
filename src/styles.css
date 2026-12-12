@@ -714,3 +714,60 @@ html, body, .jp-estimate-flow, .jp-estimate-flow * { overscroll-behavior-x: none
 /* Receipt review overrides category borders without changing any payment state. */
 .jp-payment-review-deposit { border: 4px solid var(--payment-review) !important; }
 .jp-payment-review-balance { border: 4px solid var(--payment-review-balance) !important; }
+
+/* ===== A4 인쇄 · PDF 전용 견적서 양식 (화면에서는 화면 밖에 둡니다) ===== */
+:root {
+  --print-navy: oklch(0.31 0.11 262);
+  --print-line: oklch(0.84 0.025 262);
+  --print-head: oklch(0.96 0.012 262);
+  --print-ink: oklch(0.2 0.02 262);
+  --print-sub: oklch(0.5 0.02 262);
+  --print-paper: oklch(1 0 0);
+  --print-seal: oklch(0.58 0.23 27);
+}
+.jpp-host { position: fixed; left: -12000px; top: 0; width: 190mm; pointer-events: none; background: var(--print-paper); color-scheme: light; }
+.jpp { color: var(--print-ink); background: var(--print-paper); font-size: 13px; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; print-color-adjust: exact; }
+.jpp * { box-sizing: border-box; }
+.jpp-bar { height: 7px; background: var(--print-navy); }
+.jpp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 10px 2px 8px; border-bottom: 2px solid var(--print-navy); margin-bottom: 9px; }
+.jpp-head h1 { margin: 0; font-size: 30px; font-weight: 900; line-height: 1.15; letter-spacing: -0.5px; color: var(--print-ink); }
+.jpp-no { flex-shrink: 0; padding-bottom: 5px; font-size: 14px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.jpp-grid { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--print-line); border-radius: 7px; overflow: hidden; margin-bottom: 7px; }
+.jpp-pair { display: grid; grid-template-columns: 38% 62%; min-width: 0; border-bottom: 1px solid var(--print-line); border-right: 1px solid var(--print-line); margin: 0 -1px -1px 0; }
+.jpp-wide { grid-column: 1 / -1; grid-template-columns: 19% 81%; }
+.jpp-th { display: flex; align-items: center; gap: 6px; padding: 5px 12px; background: var(--print-head); color: var(--print-navy); font-weight: 800; border-right: 1px solid var(--print-line); }
+.jpp-td { display: flex; align-items: center; min-width: 0; padding: 5px 12px; font-weight: 600; }
+.jpp-row { display: grid; grid-template-columns: 19% 81%; border: 1px solid var(--print-line); border-radius: 7px; overflow: hidden; margin-bottom: 7px; }
+.jpp-row-label { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; background: var(--print-head); color: var(--print-navy); font-weight: 800; border-right: 1px solid var(--print-line); }
+.jpp-row-body { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 6px 14px; }
+.jpp-addr { font-size: 14px; font-weight: 700; }
+.jpp-sub { margin-top: 1px; font-size: 12px; color: var(--print-sub); }
+.jpp-note { white-space: pre-wrap; font-size: 12.5px; }
+.jpp-sec { margin: 9px 0 6px; padding: 5px 14px; border-radius: 6px; background: var(--print-navy); color: var(--print-paper); font-size: 15px; font-weight: 800; }
+.jpp-room { display: grid; grid-template-columns: 13% 87%; border: 1px solid var(--print-line); border-radius: 7px; overflow: hidden; margin-bottom: 5px; }
+.jpp-room-name { display: flex; align-items: center; justify-content: center; padding: 4px 6px; background: var(--print-head); color: var(--print-navy); font-size: 14px; font-weight: 800; text-align: center; border-right: 1px solid var(--print-line); }
+.jpp-items { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; min-width: 0; padding: 5px 6px; }
+.jpp-item { display: flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; padding: 0 12px; border-right: 1px solid var(--print-line); }
+.jpp-item:last-child { border-right: 0; }
+.jpp-art { position: relative; display: flex; width: 40px; height: 40px; flex-shrink: 0; align-items: center; justify-content: center; }
+.jpp-item-text { display: flex; flex-direction: column; min-width: 0; }
+.jpp-item-name { font-size: 12.5px; font-weight: 600; line-height: 1.25; }
+.jpp-item-qty { font-size: 13px; font-weight: 800; line-height: 1.25; }
+.jpp-cost { border: 1px solid var(--print-line); border-radius: 7px 7px 0 0; border-bottom: 0; }
+.jpp-cost-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 16px; border-bottom: 1px solid var(--print-line); font-size: 14px; font-weight: 600; }
+.jpp-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.jpp-total { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 20px; border-radius: 0 0 7px 7px; background: var(--print-navy); color: var(--print-paper); }
+.jpp-total-label { font-size: 21px; font-weight: 900; }
+.jpp-total-label small { font-size: 13px; font-weight: 700; }
+.jpp-total-amount { font-size: 27px; font-weight: 900; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.jpp-bank { display: grid; grid-template-columns: 19% 14% 1fr 26%; margin-top: 7px; border: 1px solid var(--print-line); border-radius: 7px; overflow: hidden; }
+.jpp-bank-label { display: flex; align-items: center; justify-content: center; padding: 8px 6px; background: var(--print-head); color: var(--print-navy); font-size: 15px; font-weight: 800; }
+.jpp-bank-cell { display: flex; align-items: center; justify-content: center; min-width: 0; padding: 8px 8px; border-left: 1px solid var(--print-line); font-size: 14px; font-weight: 700; text-align: center; }
+.jpp-bank-account { font-size: 16px; white-space: normal; }
+.jpp-sheet-note { margin: 7px 2px 0; font-size: 12px; color: var(--print-sub); }
+.jpp-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 0 2px; }
+.jpp-staff { font-size: 13px; font-weight: 600; }
+.jpp-sign { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.jpp-sign-name { font-size: 22px; font-weight: 900; letter-spacing: 0.5px; }
+.jpp-stamp { width: 60px; height: 60px; object-fit: contain; margin-left: 2px; }
+.jpp-seal { font-size: 16px; font-weight: 700; color: var(--print-sub); }

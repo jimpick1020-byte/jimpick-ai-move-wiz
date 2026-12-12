@@ -72,6 +72,8 @@ import {
 import { EstimateSheet, DisposalX, type SheetRoom } from "./EstimateSheet";
 import { useForceLightPage } from "./InAppBrowserNotice";
 import { printSheet } from "@/lib/sheet-export";
+import { PrintSheetPortal } from "./PrintSheet";
+import { printFileName } from "@/lib/print-sheet-model";
 
 import { saveSheetAsPng } from "@/lib/sheet-image";
 import { BankAccountActions } from "./BankAccountActions";
@@ -191,6 +193,8 @@ function SharePageContent() {
   useEffect(() => protectAppUpdate(() => updatingBlocked.current), []);
   /** 고객이 직접 저장할 때 쓰는 견적서 영역 */
   const sheetRef = useRef<HTMLDivElement>(null);
+  /** A4 인쇄 · PDF 전용 양식 (화면 밖) */
+  const printRef = useRef<HTMLDivElement>(null);
   const [exporting, setExporting] = useState<"" | "pdf" | "png">("");
   const [exportError, setExportError] = useState<string | null>(null);
   /** 「입금했습니다」 알림 상태 — 이 기기에도 기억해 두어 새로고침해도 유지됩니다 */
@@ -257,12 +261,12 @@ function SharePageContent() {
 
   /** PDF 저장 — 브라우저 인쇄에서 「PDF로 저장」을 고르면 파일로 남습니다 */
   const savePdf = async () => {
-    const el = sheetRef.current;
+    const el = printRef.current;
     if (!el || exporting) return;
     setExporting("pdf");
     setExportError(null);
     try {
-      await printSheet(el);
+      await printSheet(el, { title: printFileName(companyName, sentSheet?.draft.customerName ?? "", sentSheet?.draft.moveDate) });
     } catch (e) {
       setExportError(e instanceof Error ? e.message : "PDF 저장에 실패했습니다.");
     } finally {
@@ -991,6 +995,22 @@ function SharePageContent() {
           {/* 입금 계좌 카드 바로 아래 — 예약금 입금 알림 영역 */}
           {depositClaimSlot}
         </div>
+      )}
+
+      {/* A4 인쇄 · PDF 전용 양식 — 화면에는 보이지 않고 「PDF 저장」에서만 씁니다 */}
+      {sentSheet && (
+        <PrintSheetPortal
+          ref={printRef}
+          draft={sentSheet.draft}
+          rooms={sentSheet.rooms}
+          parts={sentSheet.parts}
+          total={total}
+          companyName={companyName}
+          companyPhone={contactPhone}
+          ownerName={validLink ? link.ownerName ?? "" : ""}
+          stampUrl={validLink ? link.stampUrl ?? null : null}
+          hideBank={(link?.reservationPaymentChoice ?? paymentChoice) === "onsite_card"}
+        />
       )}
 
       {/* 고객이 직접 저장하기 */}

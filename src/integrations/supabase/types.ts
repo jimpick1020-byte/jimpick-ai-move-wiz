@@ -1566,6 +1566,7 @@ export type Database = {
           sms_template: string | null
           staff_name: string | null
           staff_phone: string | null
+          stamp_path: string | null
           terms_accepted_at: string | null
           truck35_price: number | null
           updated_at: string
@@ -1594,6 +1595,7 @@ export type Database = {
           sms_template?: string | null
           staff_name?: string | null
           staff_phone?: string | null
+          stamp_path?: string | null
           terms_accepted_at?: string | null
           truck35_price?: number | null
           updated_at?: string
@@ -1621,6 +1623,7 @@ export type Database = {
           sms_template?: string | null
           staff_name?: string | null
           staff_phone?: string | null
+          stamp_path?: string | null
           terms_accepted_at?: string | null
           truck35_price?: number | null
           updated_at?: string

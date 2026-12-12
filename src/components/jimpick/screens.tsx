@@ -297,6 +297,9 @@ import { protectAppUpdate } from "@/lib/update-safety";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { printSheet } from "@/lib/sheet-export";
+import { PrintSheetPortal } from "./PrintSheet";
+import { printFileName } from "@/lib/print-sheet-model";
+import { STAMP_ACCEPT, removeStampFile, stampSignedUrl, uploadStamp, validateStampFile } from "@/lib/company-stamp";
 import { buildEstimateMessage, isSendablePhone, smsHref, hasSmsApp } from "@/lib/sms";
 import { checkSendable, type MissingField } from "@/lib/send-check";
 import { useEntitlement, TRIAL_EXPIRED_MESSAGE } from "@/lib/use-entitlement";
@@ -5267,6 +5270,10 @@ export function Result() {
   const [savingDefaults, setSavingDefaults] = useState(false);
   /** 설정에 저장한 상호명 — 견적서 머리글 업체명으로 씁니다(과거 확정 견적은 건드리지 않음) */
   const [sheetCompanyName, setSheetCompanyName] = useState("");
+  /** 인쇄용 견적서 서명란 — 설정의 대표자명과 본인 업체 도장 */
+  const [sheetOwnerName, setSheetOwnerName] = useState("");
+  const [sheetStampUrl, setSheetStampUrl] = useState<string | null>(null);
+  const printRef = useRef<HTMLDivElement>(null);
 
   /**
    * 저장해 둔 기본 업체 정보(담당자·계좌)를 자동으로 채웁니다.
@@ -5283,6 +5290,8 @@ export function Result() {
         const d = r.data;
         // 상호명은 확정 여부와 관계없이 설정의 현재 값을 바로 반영합니다.
         setSheetCompanyName(d.companyName.trim());
+        setSheetOwnerName(d.ownerName.trim());
+        if (d.stampPath) void stampSignedUrl(d.stampPath, 3600).then((url) => { if (alive) setSheetStampUrl(url); });
         // 확정·발송된 견적의 나머지 스냅샷 값은 변경하지 않습니다.
         if (draft.sheetConfirmedAt || draft.termsSentAt) return;
         const patch: Record<string, string> = {};
@@ -5630,7 +5639,7 @@ export function Result() {
 
   /** A4 인쇄 — 대화상자에서 「PDF로 저장」을 고르면 파일이 됩니다 */
   const exportSheet = async () => {
-    const el = sheetRef.current;
+    const el = printRef.current;
     if (!el) {
       toast.error("견적서를 먼저 열어 주세요");
       return;
@@ -5642,7 +5651,17 @@ export function Result() {
     }
     setExporting("pdf");
     try {
-      await printSheet(el);
+      // 설정에서 방금 바꾼 상호·대표자·도장도 반영되도록 인쇄 직전에 한 번 더 읽습니다(실패하면 화면 값 그대로).
+      try {
+        const r = await getCompanyDefaults();
+        if (r.ok) {
+          setSheetCompanyName(r.data.companyName.trim());
+          setSheetOwnerName(r.data.ownerName.trim());
+          setSheetStampUrl(r.data.stampPath ? await stampSignedUrl(r.data.stampPath, 3600) : null);
+          await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        }
+      } catch { /* 화면에 있는 값으로 인쇄합니다 */ }
+      await printSheet(el, { title: printFileName(sheetCompanyName, draft.customerName ?? "", draft.moveDate) });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "인쇄를 열지 못했습니다");
     } finally {
@@ -6569,6 +6588,20 @@ export function Result() {
               />
             )}
           </div>
+
+          {/* A4 인쇄 · PDF 전용 양식 — 화면 밖에 그려 두고 인쇄할 때만 씁니다 */}
+          <PrintSheetPortal
+            ref={printRef}
+            draft={draft}
+            rooms={sheetRooms}
+            parts={parts}
+            total={total}
+            companyName={sheetCompanyName}
+            companyPhone={draft.staffPhone ?? ""}
+            ownerName={sheetOwnerName}
+            stampUrl={sheetStampUrl}
+            hideBank={termsStatus?.reservationPaymentChoice === "onsite_card"}
+          />
 
           <div className="border-t border-[#E5E7EB] bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <div className="grid grid-cols-3 gap-2">
@@ -7771,6 +7804,24 @@ export function BusinessInfoCard({ onNeedLogin, onSavedPhone }: { onNeedLogin: (
   const [phone, setPhone] = useState("");
   const [bizNo, setBizNo] = useState(""); // 숫자만 보관
   const [certPath, setCertPath] = useState("");
+  // 업체 도장 — 견적서 인쇄·PDF 서명란에 찍힙니다(본인 업체 폴더에만 저장).
+  const [stampPath, setStampPath] = useState("");
+  const [stampPreview, setStampPreview] = useState<string | null>(null);
+  const [pickedStamp, setPickedStamp] = useState<File | null>(null);
+  const [pickedStampUrl, setPickedStampUrl] = useState<string | null>(null);
+  const [stampRemoved, setStampRemoved] = useState(false);
+  const [stampError, setStampError] = useState("");
+  const stampRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (!pickedStamp) { setPickedStampUrl(null); return; }
+    const url = URL.createObjectURL(pickedStamp);
+    setPickedStampUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pickedStamp]);
+  const resetStampPick = () => {
+    setPickedStamp(null); setStampRemoved(false); setStampError("");
+    if (stampRef.current) stampRef.current.value = "";
+  };
 
   // 새로 고른 파일(저장 시 업로드) — 취소 시 버려집니다.
   const [pickedFile, setPickedFile] = useState<File | null>(null);
@@ -7787,6 +7838,9 @@ export function BusinessInfoCard({ onNeedLogin, onSavedPhone }: { onNeedLogin: (
         onSavedPhone?.(r.data.phone);
         setBizNo((r.data.businessNumber || "").replace(/[^0-9]/g, ""));
         setCertPath(r.data.certPath);
+        const stamp = r.data.stampPath ?? "";
+        setStampPath(stamp);
+        setStampPreview(stamp ? await stampSignedUrl(stamp) : null);
       }
     } catch {
       /* 세션 준비 전 — 편집 시작할 때 다시 시도됩니다 */
@@ -7801,12 +7855,14 @@ export function BusinessInfoCard({ onNeedLogin, onSavedPhone }: { onNeedLogin: (
   const startEdit = () => {
     setFileError("");
     setPickedFile(null);
+    resetStampPick();
     setEditing(true);
   };
   const cancelEdit = () => {
     setEditing(false);
     setPickedFile(null);
     setFileError("");
+    resetStampPick();
     if (fileRef.current) fileRef.current.value = "";
     void load(); // 저장하지 않은 입력은 되돌립니다
   };
@@ -7858,6 +7914,17 @@ export function BusinessInfoCard({ onNeedLogin, onSavedPhone }: { onNeedLogin: (
         }
         nextCertPath = up.path;
       }
+      // 도장도 새로 고른 경우에만 올립니다. 삭제를 고르면 연결만 끊고, 저장이 끝난 뒤 파일을 정리합니다.
+      let nextStampPath = stampRemoved ? "" : stampPath;
+      if (pickedStamp) {
+        const up = await uploadStamp(pickedStamp);
+        if (!up.ok || !up.path) {
+          if (/로그인/.test(up.error ?? "")) onNeedLogin();
+          toast.error("도장 이미지 업로드에 실패했습니다", { description: up.error ?? "알 수 없는 오류" });
+          return;
+        }
+        nextStampPath = up.path;
+      }
 
       // 2) 프로필(profiles)에 저장 — 넘긴 항목만 갱신됩니다.
       const r = await saveCompanyDefaults({
@@ -7867,14 +7934,23 @@ export function BusinessInfoCard({ onNeedLogin, onSavedPhone }: { onNeedLogin: (
           phone,
           businessNumber: bizNo,
           certPath: nextCertPath,
+          stampPath: nextStampPath,
         },
       });
       if (!r.ok) {
+        // 연결되지 못한 새 도장 파일은 남기지 않습니다.
+        if (pickedStamp && nextStampPath !== stampPath) void removeStampFile(nextStampPath);
         toast.error("사업자 정보를 저장하지 못했습니다", {
           description: r.error ?? "알 수 없는 오류",
         });
         return;
       }
+      if (nextStampPath !== stampPath) {
+        if (stampPath) void removeStampFile(stampPath);
+        setStampPath(nextStampPath);
+        setStampPreview(nextStampPath ? await stampSignedUrl(nextStampPath) : null);
+      }
+      resetStampPick();
 
       setCertPath(nextCertPath);
       onSavedPhone?.(phone);
@@ -7969,6 +8045,52 @@ export function BusinessInfoCard({ onNeedLogin, onSavedPhone }: { onNeedLogin: (
             <div className="text-xs text-[#9AA3AF]">JPG · PNG · PDF, 10MB 이하 · 비공개 저장</div>
             {pickedFile && <div className="text-xs text-[#3E9B78]">선택됨: {pickedFile.name}</div>}
             {fileError && <div className="text-xs font-bold text-[#D95C5C]">{fileError}</div>}
+          </>
+        )}
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="text-sm font-semibold text-[#6B7280]">업체 도장</div>
+        <div className="flex items-center gap-3">
+          {(pickedStampUrl || (stampPreview && !stampRemoved)) ? (
+            <img
+              src={pickedStampUrl ?? stampPreview ?? ""}
+              alt="업체 도장"
+              className="h-16 w-16 shrink-0 rounded-lg border border-[#E5E7EB] bg-white object-contain"
+            />
+          ) : (
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#E5E7EB] text-sm text-[#9AA3AF]">(인)</div>
+          )}
+          <div className="min-w-0 text-xs text-[#6B7280]">
+            {pickedStamp ? "저장을 누르면 이 도장으로 바뀝니다." : stampPath && !stampRemoved ? "견적서 인쇄·PDF의 대표자명 옆에 찍힙니다." : "등록된 도장 없음 · 견적서에는 (인)으로 표시됩니다."}
+          </div>
+        </div>
+        {editing && (
+          <>
+            <input
+              ref={stampRef}
+              type="file"
+              accept={STAMP_ACCEPT}
+              aria-label="업체 도장 이미지"
+              onChange={(e) => {
+                const f = e.target.files?.[0] ?? null;
+                setStampError("");
+                if (!f) { setPickedStamp(null); return; }
+                const invalid = validateStampFile(f);
+                if (invalid) { setStampError(invalid); setPickedStamp(null); e.target.value = ""; return; }
+                setStampRemoved(false);
+                setPickedStamp(f);
+              }}
+              className="block w-full text-sm text-[#6B7280] file:mr-3 file:rounded-lg file:border-0 file:bg-[#F7F8F5] file:px-3 file:py-2 file:text-[#25282D] file:font-bold"
+            />
+            <div className="text-xs text-[#9AA3AF]">투명 배경 PNG 권장 · PNG · JPG, 2MB 이하 · 비공개 저장</div>
+            {stampPath && !stampRemoved && !pickedStamp && (
+              <button type="button" onClick={() => setStampRemoved(true)} className="text-xs font-bold text-[#D95C5C] underline">
+                등록된 도장 삭제
+              </button>
+            )}
+            {stampRemoved && !pickedStamp && <div className="text-xs text-[#D95C5C]">저장을 누르면 도장이 삭제됩니다.</div>}
+            {stampError && <div className="text-xs font-bold text-[#D95C5C]">{stampError}</div>}
           </>
         )}
       </div>

@@ -41,6 +41,8 @@ const PRINT_CSS = `
   #jp-print-area p { orphans: 2; widows: 2; }
   /* 그림이 반으로 잘리지 않게 */
   #jp-print-area img { break-inside: avoid; page-break-inside: avoid; }
+  /* 인쇄 전용 양식 — 한 줄(공간·주소)과 합계·계좌·도장 묶음은 쪼개지지 않습니다 */
+  #jp-print-area .jpp-keep { break-inside: avoid !important; page-break-inside: avoid !important; }
 }
 `;
 
@@ -82,7 +84,7 @@ async function waitImages(el: HTMLElement): Promise<void> {
  * 견적서를 A4 로 인쇄합니다.
  * 인쇄 대화상자에서 「PDF로 저장」을 고르면 파일로 남습니다.
  */
-export async function printSheet(el: HTMLElement): Promise<void> {
+export async function printSheet(el: HTMLElement, opts: { title?: string } = {}): Promise<void> {
   if (document.querySelector(".jp-print-ancestor")) return;
   ensureStyle();
   await waitImages(el);
@@ -105,10 +107,14 @@ export async function printSheet(el: HTMLElement): Promise<void> {
     child = parent;
     parent = parent.parentElement;
   }
+  // 인쇄 대화상자의 PDF 파일 이름은 문서 제목을 따릅니다 — 인쇄하는 동안만 바꿉니다.
+  const prevTitle = document.title;
+  if (opts.title) document.title = opts.title;
   let cleaned = false;
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
+    if (opts.title) document.title = prevTitle;
     el.id = prev;
     ancestors.forEach((node) => node.classList.remove("jp-print-ancestor"));
     hidden.forEach((node) => node.classList.remove("jp-print-hidden"));

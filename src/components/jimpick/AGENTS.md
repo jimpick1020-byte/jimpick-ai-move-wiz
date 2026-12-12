@@ -14,3 +14,6 @@
 - Two-house estimates keep the house being edited in from* fields and the other in extraOrigin, swapped only by house-workspace switchHouse (activeHouse, per-house houseSteps); Step4 shows only active-house rooms, so one estimate ID holds both houses without cross-overwrites.
 - Payment summaries use confirmed receipts first (balance = total − confirmed deposit − confirmed balance, floor 0); the quoted deposit appears only as a labelled planned value before any confirmed payment, so quotes never hide real money.
 - Share-page character bubble text comes only from lib/share-bubble (stored consent/receipt/claim state, most advanced valid stage, voided payments never thank); calendar chips use lib/calendar-move-kind from the latest draft moveType/storageEnabled, never defaulting to 일반.
+- A4 print/PDF renders the separate PrintSheet (body portal, off-screen) through printSheet, with cost rows from lib/print-sheet-model that only regroup existing parts/total; screen sheets stay untouched and status/payment UI never reaches paper.
+- Company stamps live in the private business-docs bucket under the owner folder (profiles.stamp_path, DB-checked prefix); owners sign their own URL and getTermsLink signs only the token owner's path, so no stamp crosses companies.
+

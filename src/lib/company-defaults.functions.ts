@@ -26,6 +26,8 @@ export interface CompanyDefaults {
   /** 문자 기본 문구 (업체별) */
   smsTemplate: string;
   truck35Price?: number | null;
+  /** 업체 도장 이미지 경로 (비공개 Storage 의 본인 폴더, 공개 URL 아님) */
+  stampPath?: string;
 }
 
 const EMPTY: CompanyDefaults = {
@@ -62,6 +64,7 @@ const schema = z.object({
   bankHolder: z.string().max(80).optional(),
   smsTemplate: z.string().max(500).optional(),
   truck35Price: z.number().int().min(0).max(2147483647).nullable().optional(),
+  stampPath: z.string().max(300).optional(),
 });
 
 /** 저장된 기본 업체 정보를 읽습니다 */
@@ -71,7 +74,7 @@ export const getCompanyDefaults = createServerFn({ method: "GET" })
     const { data, error } = await context.supabase
       .from("profiles")
       .select(
-        "company_name, owner_name, phone, business_number, cert_path, staff_name, staff_phone, bank_name, bank_account, bank_holder, sms_template, truck35_price",
+        "company_name, owner_name, phone, business_number, cert_path, staff_name, staff_phone, bank_name, bank_account, bank_holder, sms_template, truck35_price, stamp_path",
       )
       .eq("id", context.userId)
       .maybeSingle();
@@ -91,6 +94,7 @@ export const getCompanyDefaults = createServerFn({ method: "GET" })
         bankHolder: data?.bank_holder ?? "",
         smsTemplate: (data as { sms_template?: string | null } | null)?.sms_template ?? "",
         truck35Price: data?.truck35_price ?? null,
+        stampPath: data?.stamp_path ?? "",
       },
     };
   });
@@ -123,6 +127,14 @@ export const saveCompanyDefaults = createServerFn({ method: "POST" })
     put("bank_holder", data.bankHolder);
     put("sms_template" as never, data.smsTemplate);
     if (data.truck35Price !== undefined) row.truck35_price = data.truck35Price;
+    if (data.stampPath !== undefined) {
+      const stamp = data.stampPath.trim();
+      // 도장은 본인 폴더의 파일만 연결합니다(다른 업체 파일 경로는 거부).
+      if (stamp && !stamp.startsWith(`${context.userId}/stamp_`)) {
+        return { ok: false, error: "본인 업체의 도장 이미지만 등록할 수 있습니다." };
+      }
+      row.stamp_path = stamp || null;
+    }
 
     const { error } = await context.supabase.from("profiles").upsert(row, { onConflict: "id" });
     if (error) return { ok: false, error: error.message };

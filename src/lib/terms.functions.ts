@@ -31,6 +31,10 @@ export interface TermsLinkInfo {
   contactPhone?: string | null;
   /** 설정에 저장된 현재 상호명 */
   companyName?: string | null;
+  /** 설정에 저장된 대표자명 (인쇄용 견적서 서명란) */
+  ownerName?: string | null;
+  /** 견적 소유 업체의 도장 이미지를 잠깐 볼 수 있는 주소 (없으면 null) */
+  stampUrl?: string | null;
   termsName?: string;
   termsVersion?: string;
   termsEffectiveAt?: string | null;
@@ -208,9 +212,19 @@ export const getTermsLink = createServerFn({ method: "POST" })
     // 보안 토큰으로 확인된 견적 소유자의 프로필 한 건만 읽습니다.
     const { data: profile } = await supabaseAdmin
       .from("profiles")
-       .select("company_name, phone")
+       .select("company_name, phone, owner_name, stamp_path")
       .eq("id", (row as { user_id?: string }).user_id ?? "")
       .maybeSingle();
+    // 도장은 토큰으로 확인한 견적 소유 업체 폴더의 파일만, 짧게 유효한 주소로 내려 줍니다.
+    let stampUrl: string | null = null;
+    {
+      const ownerId = String((row as { user_id?: string }).user_id ?? "");
+      const stampPath = profile?.stamp_path?.trim() ?? "";
+      if (ownerId && stampPath.startsWith(`${ownerId}/stamp_`)) {
+        const { data: signed } = await supabaseAdmin.storage.from("business-docs").createSignedUrl(stampPath, 6 * 60 * 60);
+        stampUrl = signed?.signedUrl ?? null;
+      }
+    }
 
     // 고객이 「입금했습니다」를 누른 기록 — 서버에 저장된 실제 기록만 봅니다.
     // 새로고침해도 이 기록으로 「입금 확인 대기」 상태가 그대로 유지됩니다.
@@ -335,6 +349,8 @@ export const getTermsLink = createServerFn({ method: "POST" })
       // 견적서 소유 업체의 설정 연락처만 씁니다. 관리자 번호로 대체하지 않습니다.
       contactPhone: profile?.phone?.trim() || "",
       companyName: profile?.company_name?.trim() || null,
+      ownerName: profile?.owner_name?.trim() || null,
+      stampUrl,
       termsName: row.terms_name,
       termsVersion: row.terms_version,
       termsEffectiveAt: row.terms_effective_at,
