@@ -6195,11 +6195,15 @@ export function Result() {
             ) : (
               parts.map((p, i) => {
                 const storageRow = usesStorage(draft) && p.label.startsWith("차 증차비용");
-                const interimAfter = usesStorage(draft) && (storageRow || (i === 0 && !parts.some(x => x.label.startsWith("차 증차비용"))));
+                // 차량이 여러 종류여도 중도금 줄은 마지막 이사 비용 줄 아래에 한 번만 둡니다.
+                const truckRows = parts.filter(x => x.label.startsWith("차 증차비용")).length;
+                const lastTruckRow = storageRow && !parts.slice(i + 1).some(x => x.label.startsWith("차 증차비용"));
+                const interimAfter = usesStorage(draft) && (lastTruckRow || (i === 0 && truckRows === 0));
+                const storageLabel = truckRows > 1 ? p.label.replace("차 증차비용", "이사 비용") : "이사 비용";
                 return (
                   <Fragment key={`${p.label}_${i}`}>
                     <div className="flex justify-between text-sm">
-                      <span className="text-[#6B7280]">{storageRow ? "이사 비용" : p.label}</span>
+                      <span className="text-[#6B7280]">{storageRow ? storageLabel : p.label}</span>
                       <span className="font-semibold">{won(p.amount)}</span>
                     </div>
                     {/* 중도금은 전체 대금 중 미리 받는 금액이라 합계에 더하지 않습니다 */}
