@@ -45,3 +45,5 @@
 
 - VAT is an explicit draft vatAmount, added once by calcEstimate; applyVatPatch adjusts tax-inclusive totalOverride only by the VAT delta, preserving existing manual totals.
 - 3.5-ton unit prices live in owner-scoped profiles.truck35_price and are copied to draft truck35Price on selection; require a configured price or transport override before saving, preserving historic quotes.
+
+- Home recovery uses owner-scoped locked restore/list RPCs; clear only manual deletion markers, preserve receipts/archives/revocations, and protect restored rows from automatic re-purge.

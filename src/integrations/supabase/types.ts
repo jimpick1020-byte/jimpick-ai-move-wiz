@@ -2475,6 +2475,10 @@ export type Database = {
       }
       hide_bank_sms: { Args: { p_message_id: string }; Returns: Json }
       is_super_admin: { Args: { _user_id?: string }; Returns: boolean }
+      list_owner_deleted_estimates: {
+        Args: { p_offset?: number }
+        Returns: Json
+      }
       list_worker_contacts: { Args: Record<PropertyKey, never>; Returns: Json }
       mark_reminder_viewed: { Args: { _token: string }; Returns: Json }
       owner_confirm_contract: {
@@ -2588,6 +2592,10 @@ export type Database = {
           p_resume?: string
           p_user: string
         }
+        Returns: Json
+      }
+      restore_owner_deleted_estimate: {
+        Args: { p_estimate_id: string }
         Returns: Json
       }
       resume_intake_estimate: {

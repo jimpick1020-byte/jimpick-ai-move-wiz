@@ -1,6 +1,7 @@
 import { CardReservationPanel } from "./CardReservation";
 import { TmapAddress } from "./TmapAddress";
 import { TrialPhoneVerify } from "./TrialPhoneVerify";
+import { DeletedEstimates } from "./DeletedEstimates";
 import { activeHouseOf, houseLabel, roomHouse } from "@/lib/house-workspace";
 import { PaymentSmsButton } from "./PaymentSmsButton";
 import { extraLadderIncluded } from '@/lib/multi-origin';
@@ -1114,6 +1115,7 @@ export function HomeScreen() {
           </div>
           <div className="mt-1 text-right text-[15px] text-[#6B7280]">완료율 {pct}%</div>
         </Card>
+        <DeletedEstimates />
         {openStage && (
           <div className="fixed inset-0 z-50 flex items-end justify-center">
             <div className="absolute inset-0 bg-[#25282D]/45" onClick={() => setOpenStage(null)} />
