@@ -13,14 +13,15 @@ beforeAll(async () => {
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$SELECT nullif(current_setting('test.uid',true),'')::uuid$$;
     CREATE TABLE intake_requests(id uuid PRIMARY KEY,company_id uuid,estimate_id text,source_estimate_id text,customer_name text,customer_phone text,submission jsonb,draft jsonb,status text,deleted_at timestamptz,estimate_completed_at timestamptz,cancelled_at timestamptz,visit_status text,visit_completed_at timestamptz,token_hash text,last_sent_at timestamptz);
     CREATE TABLE estimate_purges(user_id uuid,estimate_id text);
-    CREATE TABLE estimate_terms(total int,payment_status text);
-    CREATE TABLE deposit_records(amount int,status text);
-    CREATE TABLE estimate_drafts(payload jsonb,deleted_at timestamptz,revision int);`);
+    CREATE TABLE estimate_terms(user_id uuid,estimate_id text,total int,payment_status text);
+    CREATE TABLE deposit_records(user_id uuid,estimate_id text,amount int,status text);
+    CREATE TABLE estimate_drafts(user_id uuid,estimate_id text,payload jsonb,deleted_at timestamptz,revision int);`);
   await db.exec(readFileSync("drizzle/migrations/0072_owner_restore_deleted_intake_requests.sql", "utf8"));
   await db.exec(`ALTER TABLE intake_requests ADD COLUMN visit_date text, ADD COLUMN visit_time text, ADD COLUMN confirmed_at timestamptz, ADD COLUMN first_submitted_at timestamptz, ADD COLUMN visit_sms_opened_at timestamptz, ADD COLUMN visit_sms_confirmed_at timestamptz, ADD COLUMN visit_customer_confirmed_at timestamptz;
     CREATE FUNCTION has_confirmed_calendar_deposit(uuid,text) RETURNS boolean LANGUAGE sql AS $$SELECT coalesce(current_setting('test.deposit',true)='yes',false)$$;`);
   await db.exec(readFileSync("drizzle/migrations/0073_restore_customer_visit_calendar.sql", "utf8"));
   await db.exec(readFileSync("drizzle/migrations/0074_filter_recoverable_customer_visits.sql", "utf8"));
+  await db.exec(readFileSync("drizzle/migrations/0075_owner_purge_deleted_intake_request.sql", "utf8"));
 });
 afterAll(async () => { await db.close(); });
 async function fixture(run: () => Promise<void>) {
@@ -28,7 +29,7 @@ async function fixture(run: () => Promise<void>) {
   try {
     await db.query("SELECT set_config('test.uid',$1,true)", [owner]);
     await db.query(`INSERT INTO intake_requests(id,company_id,estimate_id,customer_name,customer_phone,submission,draft,status,deleted_at,cancelled_at,visit_status,token_hash,last_sent_at) VALUES($1,$2,'quote','고객 요청 시험','010-0000-0000','{"moveDate":"2026-12-20","fromAddress":"저장 주소","rooms":{"거실":{"item":2}}}','{"memo":"입력 보존"}','cancelled',now(),now(),'none','revoked-token',now());`, [id, owner]);
-    await db.exec(`INSERT INTO estimate_terms VALUES(2488000,'partial'); INSERT INTO deposit_records VALUES(230000,'confirmed'),(1000000,'confirmed'),(1258000,'pending_review'); INSERT INTO estimate_drafts VALUES('{"total":2488000}',now(),77);`);
+    await db.exec(`INSERT INTO estimate_terms VALUES('${owner}','quote',2488000,'partial'); INSERT INTO deposit_records VALUES('${owner}','quote',230000,'confirmed'),('${owner}','quote',1000000,'confirmed'),('${owner}','quote',1258000,'pending_review'); INSERT INTO estimate_drafts VALUES('${owner}','quote','{"total":2488000}',now(),77);`);
     await run();
   } finally { await db.exec("ROLLBACK"); }
 }
@@ -119,3 +120,47 @@ test("home and calendar show restored visits but never deleted, cancelled or com
   expect(intakeVisitVisible({ ...row, visit_completed_at: "2026-12-10" })).toBe(false);
   expect(intakeVisitVisible({ ...row, visit_date: null })).toBe(false);
 });
+
+async function purge(requestId = id) {
+  return (await db.query<{ result: { ok: boolean; reason?: string; removedDrafts?: number } }>("SELECT purge_owner_deleted_intake_request($1) result", [requestId])).rows[0]!.result;
+}
+test("permanent deletion removes only the unconverted request and its draft and leaves a tombstone", () => fixture(async () => {
+  await db.exec("DELETE FROM estimate_terms; DELETE FROM deposit_records;");
+  await db.query("UPDATE estimate_drafts SET payload=payload||jsonb_build_object('intakeRequestId',$1::text)", [id]);
+  expect(await purge()).toEqual({ ok: true, removedDrafts: 1 });
+  expect((await db.query("SELECT id FROM intake_requests")).rows).toHaveLength(0);
+  expect((await db.query("SELECT estimate_id FROM estimate_drafts")).rows).toHaveLength(0);
+  expect((await db.query("SELECT user_id,estimate_id FROM estimate_purges")).rows).toEqual([{ user_id: owner, estimate_id: "quote" }]);
+  expect(await purge()).toMatchObject({ ok: false, reason: "not_found" });
+}));
+test("formal quote and every actual or pending receipt block permanent deletion unchanged", () => fixture(async () => {
+  const before = await Promise.all(["estimate_terms", "deposit_records", "estimate_drafts", "intake_requests"].map(t => db.query(`SELECT * FROM ${t}`)));
+  expect(await purge()).toEqual({ ok: false, reason: "formal_preserved" });
+  const after = await Promise.all(["estimate_terms", "deposit_records", "estimate_drafts", "intake_requests"].map(t => db.query(`SELECT * FROM ${t}`)));
+  expect(after.map(r => r.rows)).toEqual(before.map(r => r.rows));
+  expect((await db.query("SELECT * FROM estimate_purges")).rows).toHaveLength(0);
+}));
+test("another owner cannot permanently delete the customer request", () => fixture(async () => {
+  await db.query("SELECT set_config('test.uid',$1,true)", [other]);
+  expect(await purge()).toEqual({ ok: false, reason: "not_found" });
+  expect((await db.query("SELECT id,deleted_at FROM intake_requests")).rows).toHaveLength(1);
+  expect((await db.query("SELECT estimate_id FROM estimate_drafts")).rows).toEqual([{ estimate_id: "quote" }]);
+}));
+test("active, completed and deposit-confirmed requests cannot be permanently deleted", () => fixture(async () => {
+  await db.exec("UPDATE intake_requests SET deleted_at=NULL,status='submitted'");
+  expect(await purge()).toEqual({ ok: false, reason: "not_deleted" });
+  await db.exec("UPDATE intake_requests SET deleted_at=now(),status='cancelled',visit_completed_at=now()");
+  expect(await purge()).toEqual({ ok: false, reason: "protected" });
+  await db.exec("UPDATE intake_requests SET visit_completed_at=NULL; SELECT set_config('test.deposit','yes',true)");
+  expect(await purge()).toEqual({ ok: false, reason: "protected" });
+  expect((await db.query("SELECT id FROM intake_requests")).rows).toHaveLength(1);
+}));
+test("a shared estimate or signed-out caller blocks permanent deletion", () => fixture(async () => {
+  await db.exec("DELETE FROM estimate_terms; DELETE FROM deposit_records;");
+  await db.query("INSERT INTO intake_requests(id,company_id,estimate_id,status,deleted_at) VALUES($1,$2,'quote','cancelled',now())", [other, owner]);
+  expect(await purge()).toEqual({ ok: false, reason: "shared_request" });
+  await db.query("DELETE FROM intake_requests WHERE id=$1", [other]);
+  await db.query("SELECT set_config('test.uid','',true)");
+  expect(await purge()).toEqual({ ok: false, reason: "no_auth" });
+  expect((await db.query("SELECT id FROM intake_requests")).rows).toHaveLength(1);
+}));

@@ -2502,6 +2502,10 @@ export type Database = {
         Args: { p_day: number; p_paid: string; p_request: string }
         Returns: string
       }
+      purge_owner_deleted_intake_request: {
+        Args: { p_request_id: string }
+        Returns: Json
+      }
       read_estimate_payments: {
         Args: { p_company: string; p_estimates: string[] }
         Returns: {

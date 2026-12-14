@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { listOwnerDeletedIntakeRequests, restoreOwnerDeletedIntakeRequest, type DeletedIntakeRow } from "@/lib/deleted-intake.functions";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { listOwnerDeletedIntakeRequests, purgeOwnerDeletedIntakeRequest, restoreOwnerDeletedIntakeRequest, type DeletedIntakeRow } from "@/lib/deleted-intake.functions";
 import { reloadIntakeRequests } from "./IntakePanel";
 import { useApp } from "@/lib/jimpick";
 import { VISIT_TIMES } from "@/lib/intake";
@@ -16,11 +17,14 @@ export function DeletedIntakeRequests() {
   const [open, setOpen] = useState(false);
   const [offset, setOffset] = useState(0);
   const [target, setTarget] = useState<DeletedIntakeRow | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeletedIntakeRow | null>(null);
   const [visitDate, setVisitDate] = useState("");
   const [visitTime, setVisitTime] = useState("");
   const restoreLock = useRef(false);
+  const deleteLock = useRef(false);
   const list = useServerFn(listOwnerDeletedIntakeRequests);
   const restore = useServerFn(restoreOwnerDeletedIntakeRequest);
+  const purge = useServerFn(purgeOwnerDeletedIntakeRequest);
   const cache = useQueryClient();
   const query = useQuery({
     queryKey: ["deleted-intake-requests", userId, offset], enabled: open && !!userId,
@@ -45,6 +49,22 @@ export function DeletedIntakeRequests() {
       });
     },
   });
+  const deleteMutation = useMutation({
+    mutationFn: async (requestId: string) => {
+      try { return await purge({ data: { requestId } }); }
+      catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        throw new Error(message.startsWith("영구 삭제") || message.startsWith("연결된") || message.startsWith("같은 견적")
+          ? message : "영구 삭제하지 못했습니다. 통신 상태를 확인한 뒤 다시 시도해 주세요.");
+      }
+    },
+    onSuccess: async () => {
+      setDeleteTarget(null);
+      if (offset > 0 && query.data?.rows.length === 1) setOffset(Math.max(0, offset - 50));
+      await cache.invalidateQueries({ queryKey: ["deleted-intake-requests", userId] });
+      toast.success("고객 요청을 영구 삭제했습니다");
+    },
+  });
   const choose = (row: DeletedIntakeRow) => { mutation.reset(); setVisitDate(""); setVisitTime(""); setTarget(row); };
   const submit = async () => {
     if (!target || !visitDate || !visitTime || restoreLock.current) return;
@@ -53,11 +73,18 @@ export function DeletedIntakeRequests() {
     catch { /* The mutation's visible error keeps the form available for retry. */ }
     finally { restoreLock.current = false; }
   };
+  const submitDelete = async () => {
+    if (!deleteTarget || deleteLock.current) return;
+    deleteLock.current = true;
+    try { await deleteMutation.mutateAsync(deleteTarget.id); }
+    catch { /* Keep the confirmation and its actual error available for retry. */ }
+    finally { deleteLock.current = false; }
+  };
   return <>
     <Button variant="outline" className="w-full min-h-11 gap-2" onClick={() => { setOffset(0); setOpen(true); }}>
       <RotateCcw className="h-4 w-4" /> 삭제한 고객 요청 복원
     </Button>
-    <Dialog open={open} onOpenChange={(value) => { if (!mutation.isPending) { setOpen(value); setTarget(null); mutation.reset(); } }}>
+    <Dialog open={open} onOpenChange={(value) => { if (!mutation.isPending && !deleteMutation.isPending) { setOpen(value); setTarget(null); setDeleteTarget(null); mutation.reset(); deleteMutation.reset(); } }}>
       <DialogContent className="flex flex-col overflow-hidden" style={{ maxHeight: "calc(100% - 2rem)", width: "calc(100% - 2rem)" }}>
         <DialogHeader className="shrink-0">
           <DialogTitle>삭제한 고객 요청 복원</DialogTitle>
@@ -97,7 +124,10 @@ export function DeletedIntakeRequests() {
                 <p className="text-xs text-muted-foreground break-all">{row.customer_phone || "연락처 미입력"}</p>
                 <p className="text-xs text-muted-foreground">삭제일 {new Date(row.deleted_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })}</p>
               </div>
-              <Button variant="outline" onClick={() => choose(row)} aria-label={`${row.customer_name || "이름 없음"} 고객 요청 복원`}>복원</Button>
+              <div className="flex items-center gap-1">
+                <Button variant="outline" onClick={() => choose(row)} aria-label={`${row.customer_name || "이름 없음"} 고객 요청 복원`}>복원</Button>
+                <Button variant="ghost" size="icon" className="text-destructive" aria-label={`${row.customer_name || "이름 없음"} 고객 요청 영구 삭제`} title="영구 삭제" onClick={() => { deleteMutation.reset(); setDeleteTarget(row); }}><Trash2 className="size-5" /></Button>
+              </div>
             </div>)}
           </div>
           <div className="flex shrink-0 justify-between gap-2">
@@ -107,5 +137,21 @@ export function DeletedIntakeRequests() {
         </>}
       </DialogContent>
     </Dialog>
+    <AlertDialog open={!!deleteTarget} onOpenChange={(value) => { if (!value && !deleteMutation.isPending) { setDeleteTarget(null); deleteMutation.reset(); } }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>고객 요청을 영구 삭제할까요?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {deleteTarget?.customer_name || "이름 없음"} · {deleteTarget?.move_date.slice(0, 10) || "이사일 미입력"}<br />
+            삭제 후에는 복원할 수 없습니다. 연결된 정식 견적서나 입금 기록이 있으면 삭제하지 않고 보존합니다.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {deleteMutation.isError && <p role="alert" className="text-sm text-destructive">{deleteMutation.error.message}</p>}
+        <AlertDialogFooter className="flex-row gap-2">
+          <AlertDialogCancel className="mt-0 flex-1" disabled={deleteMutation.isPending}>취소</AlertDialogCancel>
+          <AlertDialogAction className="flex-1 bg-destructive text-destructive-foreground" disabled={deleteMutation.isPending} onClick={(event) => { event.preventDefault(); void submitDelete(); }}>{deleteMutation.isPending ? "삭제 중…" : "영구 삭제"}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </>;
 }
