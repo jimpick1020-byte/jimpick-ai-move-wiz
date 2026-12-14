@@ -505,6 +505,27 @@
       "when": 1797243530340,
       "tag": "0071_preserve_owner_restored_estimates",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797244500945,
+      "tag": "0072_owner_restore_deleted_intake_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797244827811,
+      "tag": "0073_restore_customer_visit_calendar",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1797244974390,
+      "tag": "0074_filter_recoverable_customer_visits",
+      "breakpoints": true
     }
   ]
 }

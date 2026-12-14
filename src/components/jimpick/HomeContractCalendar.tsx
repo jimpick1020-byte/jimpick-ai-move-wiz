@@ -8,6 +8,7 @@ import { cancelContract, type ReservationRow } from "@/lib/terms.functions";
 import { toast } from "sonner";
 import { moveKindChips } from "@/lib/calendar-move-kind";
 import type { IntakeRow } from "@/lib/intake.functions";
+import { intakeVisitVisible } from "@/lib/intake-visit-visible";
 
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -147,7 +148,7 @@ export function HomeContractCalendar({
   );
   const visitsByDate = useMemo(() => {
     const m: Record<string, IntakeRow[]> = {};
-    for (const v of visits) if (v.visit_status === "scheduled" && !v.visit_completed_at && !v.deleted_at && v.status !== "cancelled" && v.visit_date) (m[v.visit_date] ??= []).push(v);
+    for (const v of visits) if (intakeVisitVisible(v) && v.visit_date) (m[v.visit_date] ??= []).push(v);
     return m;
   }, [visits]);
   const selectedVisits = visitsByDate[selectedDate] ?? [];

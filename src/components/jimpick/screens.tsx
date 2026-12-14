@@ -1,7 +1,8 @@
 import { CardReservationPanel } from "./CardReservation";
 import { TmapAddress } from "./TmapAddress";
 import { TrialPhoneVerify } from "./TrialPhoneVerify";
-import { DeletedEstimates } from "./DeletedEstimates";
+import { DeletedIntakeRequests } from "./DeletedIntakeRequests";
+import { intakeVisitVisible } from "@/lib/intake-visit-visible";
 import { activeHouseOf, houseLabel, roomHouse } from "@/lib/house-workspace";
 import { PaymentSmsButton } from "./PaymentSmsButton";
 import { extraLadderIncluded } from '@/lib/multi-origin';
@@ -646,7 +647,7 @@ export function HomeScreen() {
   const [homeSelectedDate, setHomeSelectedDate] = useState<string | null>(null);
   const [contractBookings, setContractBookings] = useState<Record<string, import("@/lib/terms.functions").ReservationRow[]>>({});
   const homeIntakeRows = useIntakeRequests();
-  const visitBookings = useMemo(() => homeIntakeRows.filter((r) => r.visit_status === "scheduled" && r.visit_date && !r.cancelled_at), [homeIntakeRows]);
+  const visitBookings = useMemo(() => homeIntakeRows.filter(intakeVisitVisible), [homeIntakeRows]);
 
   /**
    * 작성 중이던 견적 요약 (없으면 null).
@@ -1115,7 +1116,7 @@ export function HomeScreen() {
           </div>
           <div className="mt-1 text-right text-[15px] text-[#6B7280]">완료율 {pct}%</div>
         </Card>
-        <DeletedEstimates />
+        <DeletedIntakeRequests />
         {openStage && (
           <div className="fixed inset-0 z-50 flex items-end justify-center">
             <div className="absolute inset-0 bg-[#25282D]/45" onClick={() => setOpenStage(null)} />

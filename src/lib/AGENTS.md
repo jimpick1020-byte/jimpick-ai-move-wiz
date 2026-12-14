@@ -47,3 +47,7 @@
 - 3.5-ton unit prices live in owner-scoped profiles.truck35_price and are copied to draft truck35Price on selection; require a configured price or transport override before saving, preserving historic quotes.
 
 - Home recovery uses owner-scoped locked restore/list RPCs; clear only manual deletion markers, preserve receipts/archives/revocations, and protect restored rows from automatic re-purge.
+
+- Customer request recovery uses an owner-locked RPC with explicit visit date/time; it preserves input, cancellation timestamps and ledgers, blocks completed/deposit-confirmed visits, and leaves draft tombstones intact to avoid inventing contracts or losing money.
+
+- Home and contract-calendar visit visibility share intake-visit-visible; current status decides eligibility, while historical cancellation timestamps remain audit-only after explicit owner restoration.

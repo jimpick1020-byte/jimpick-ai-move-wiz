@@ -2479,6 +2479,10 @@ export type Database = {
         Args: { p_offset?: number }
         Returns: Json
       }
+      list_owner_deleted_intake_requests: {
+        Args: { p_offset?: number }
+        Returns: Json
+      }
       list_worker_contacts: { Args: Record<PropertyKey, never>; Returns: Json }
       mark_reminder_viewed: { Args: { _token: string }; Returns: Json }
       owner_confirm_contract: {
@@ -2596,6 +2600,18 @@ export type Database = {
       }
       restore_owner_deleted_estimate: {
         Args: { p_estimate_id: string }
+        Returns: Json
+      }
+      restore_owner_deleted_intake_request: {
+        Args: { p_request_id: string }
+        Returns: Json
+      }
+      restore_owner_intake_visit: {
+        Args: {
+          p_request_id: string
+          p_visit_date: string
+          p_visit_time: string
+        }
         Returns: Json
       }
       resume_intake_estimate: {
