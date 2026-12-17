@@ -12,6 +12,7 @@
 
 import { formatTel } from "./format-input";
 import { PUBLIC_APP_URL } from "./app-url";
+import { reminderWindowOpen } from "./reminder-window";
 
 interface Reminder {
   id: string;
@@ -455,8 +456,8 @@ export async function runDueMoveReminders(limit = 20): Promise<RunResult> {
     const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
     const hm = kstNow.getUTCHours() * 60 + kstNow.getUTCMinutes();
     let note = "보낼 차례가 된 안내 문자가 없습니다.";
-    if (hm < 13 * 60 || hm >= 13 * 60 + 10) {
-      note = "발송 시간(한국시간 13:00~13:09)이 아니어서 제외했습니다.";
+    if (!reminderWindowOpen(hm)) {
+      note = "발송 시간(한국시간 오후 1시·오후 6시)이 아니어서 제외했습니다.";
     } else {
       const tomorrow = new Date(kstNow.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       const { data: tmr } = await supabaseAdmin
@@ -541,7 +542,7 @@ export async function resendReminderNow(
 }
 
 /**
- * 누락 점검 (한국시간 13:10).
+ * 누락 점검 (한국시간 13:10, 18:10).
  *
  * 내일 이사 예정인 확정 계약 중 전날 안내 문자가 만들어지지 않았거나
  * 아직 보내지지 않은 건을 찾아 한 번만 다시 처리합니다.
