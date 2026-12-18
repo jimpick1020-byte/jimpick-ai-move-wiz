@@ -22,6 +22,7 @@ beforeAll(async () => {
   await db.exec(readFileSync("drizzle/migrations/0073_restore_customer_visit_calendar.sql", "utf8"));
   await db.exec(readFileSync("drizzle/migrations/0074_filter_recoverable_customer_visits.sql", "utf8"));
   await db.exec(readFileSync("drizzle/migrations/0075_owner_purge_deleted_intake_request.sql", "utf8"));
+  await db.exec(readFileSync("drizzle/migrations/0077_dismiss_deleted_customer_requests.sql", "utf8"));
 });
 afterAll(async () => { await db.close(); });
 async function fixture(run: () => Promise<void>) {
@@ -163,4 +164,44 @@ test("a shared estimate or signed-out caller blocks permanent deletion", () => f
   await db.query("SELECT set_config('test.uid','',true)");
   expect(await purge()).toEqual({ ok: false, reason: "no_auth" });
   expect((await db.query("SELECT id FROM intake_requests")).rows).toHaveLength(1);
+}));
+
+async function dismiss() {
+  return (await db.query<{ result: { ok: boolean; already?: boolean; reason?: string } }>("SELECT dismiss_owner_deleted_intake_request($1) result", [id])).rows[0]!.result;
+}
+test("dismissal removes linked request from recovery while preserving every original and ledger field", () => fixture(async () => {
+  const before = (await db.query("SELECT * FROM intake_requests")).rows[0]!;
+  const financialBefore = await Promise.all(["estimate_terms", "deposit_records", "estimate_drafts", "estimate_purges"].map(t => db.query(`SELECT * FROM ${t}`)));
+  expect(await list()).toHaveLength(1);
+  expect(await dismiss()).toEqual({ ok: true });
+  expect(await list()).toHaveLength(0);
+  const after = (await db.query<{ recovery_dismissed_at: Date | null }>("SELECT * FROM intake_requests")).rows[0]!;
+  expect(after["recovery_dismissed_at"]).not.toBeNull();
+  expect({ ...after, recovery_dismissed_at: null }).toEqual(before);
+  const financialAfter = await Promise.all(["estimate_terms", "deposit_records", "estimate_drafts", "estimate_purges"].map(t => db.query(`SELECT * FROM ${t}`)));
+  expect(financialAfter.map(r => r.rows)).toEqual(financialBefore.map(r => r.rows));
+}));
+test("dismissal is idempotent and both restore paths reject excluded requests", () => fixture(async () => {
+  await dismiss();
+  const before = (await db.query("SELECT * FROM intake_requests")).rows;
+  expect(await dismiss()).toEqual({ ok: true, already: true });
+  expect(await restore()).toEqual({ ok: false, reason: "dismissed" });
+  expect(await restoreVisit()).toEqual({ ok: false, reason: "dismissed" });
+  expect((await db.query("SELECT * FROM intake_requests")).rows).toEqual(before);
+}));
+test("dismissal rejects other company and signed-out callers without modifying the request", () => fixture(async () => {
+  const before = (await db.query("SELECT * FROM intake_requests")).rows;
+  for (const uid of [other, ""]) {
+    await db.query("SELECT set_config('test.uid',$1,true)", [uid]);
+    expect((await dismiss()).ok).toBe(false);
+  }
+  expect((await db.query("SELECT * FROM intake_requests")).rows).toEqual(before);
+}));
+test("dismissal rejects active requests but does not delete completed or deposit linked records", () => fixture(async () => {
+  await db.exec("UPDATE intake_requests SET deleted_at=NULL,status='submitted'");
+  expect(await dismiss()).toEqual({ ok: false, reason: "not_deleted" });
+  await db.exec("UPDATE intake_requests SET deleted_at=now(),status='cancelled',visit_completed_at=now(); SELECT set_config('test.deposit','yes',true)");
+  expect(await dismiss()).toEqual({ ok: true });
+  expect((await db.query("SELECT id,visit_completed_at FROM intake_requests")).rows).toHaveLength(1);
+  expect((await db.query("SELECT * FROM deposit_records")).rows).toHaveLength(3);
 }));

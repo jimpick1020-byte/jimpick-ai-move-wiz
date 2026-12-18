@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { listOwnerDeletedIntakeRequests, purgeOwnerDeletedIntakeRequest, restoreOwnerDeletedIntakeRequest, type DeletedIntakeRow } from "@/lib/deleted-intake.functions";
+import { listOwnerDeletedIntakeRequests, dismissOwnerDeletedIntakeRequest, restoreOwnerDeletedIntakeRequest, type DeletedIntakeRow } from "@/lib/deleted-intake.functions";
 import { reloadIntakeRequests } from "./IntakePanel";
 import { useApp } from "@/lib/jimpick";
 import { VISIT_TIMES } from "@/lib/intake";
@@ -24,7 +24,7 @@ export function DeletedIntakeRequests() {
   const deleteLock = useRef(false);
   const list = useServerFn(listOwnerDeletedIntakeRequests);
   const restore = useServerFn(restoreOwnerDeletedIntakeRequest);
-  const purge = useServerFn(purgeOwnerDeletedIntakeRequest);
+  const dismiss = useServerFn(dismissOwnerDeletedIntakeRequest);
   const cache = useQueryClient();
   const query = useQuery({
     queryKey: ["deleted-intake-requests", userId, offset], enabled: open && !!userId,
@@ -51,18 +51,18 @@ export function DeletedIntakeRequests() {
   });
   const deleteMutation = useMutation({
     mutationFn: async (requestId: string) => {
-      try { return await purge({ data: { requestId } }); }
+      try { return await dismiss({ data: { requestId } }); }
       catch (error) {
         const message = error instanceof Error ? error.message : "";
-        throw new Error(message.startsWith("영구 삭제") || message.startsWith("연결된") || message.startsWith("같은 견적")
-          ? message : "영구 삭제하지 못했습니다. 통신 상태를 확인한 뒤 다시 시도해 주세요.");
+        throw new Error(message.startsWith("목록에서 삭제")
+          ? message : "목록에서 삭제하지 못했습니다. 통신 상태를 확인한 뒤 다시 시도해 주세요.");
       }
     },
     onSuccess: async () => {
       setDeleteTarget(null);
       if (offset > 0 && query.data?.rows.length === 1) setOffset(Math.max(0, offset - 50));
       await cache.invalidateQueries({ queryKey: ["deleted-intake-requests", userId] });
-      toast.success("고객 요청을 영구 삭제했습니다");
+      toast.success("복원 목록에서 삭제했습니다", { description: "고객 요청 원본과 견적서·입금·방문 기록은 그대로 보존했습니다." });
     },
   });
   const choose = (row: DeletedIntakeRow) => { mutation.reset(); setVisitDate(""); setVisitTime(""); setTarget(row); };
@@ -88,7 +88,7 @@ export function DeletedIntakeRequests() {
       <DialogContent className="flex flex-col overflow-hidden" style={{ maxHeight: "calc(100% - 2rem)", width: "calc(100% - 2rem)" }}>
         <DialogHeader className="shrink-0">
           <DialogTitle>삭제한 고객 요청 복원</DialogTitle>
-          <DialogDescription>이 업체에서 삭제한 고객 사전정보 요청만 표시합니다. 완료 처리·영구 삭제된 기록은 제외합니다.</DialogDescription>
+          <DialogDescription>이 업체에서 삭제한 고객 사전정보 요청만 표시합니다. 완료 처리·목록에서 삭제한 요청은 제외합니다.</DialogDescription>
         </DialogHeader>
         {target ? <div className="space-y-4">
           <div className="rounded-xl border p-4 space-y-1">
@@ -126,7 +126,7 @@ export function DeletedIntakeRequests() {
               </div>
               <div className="flex items-center gap-1">
                 <Button variant="outline" onClick={() => choose(row)} aria-label={`${row.customer_name || "이름 없음"} 고객 요청 복원`}>복원</Button>
-                <Button variant="ghost" size="icon" className="text-destructive" aria-label={`${row.customer_name || "이름 없음"} 고객 요청 영구 삭제`} title="영구 삭제" onClick={() => { deleteMutation.reset(); setDeleteTarget(row); }}><Trash2 className="size-5" /></Button>
+                <Button variant="ghost" size="icon" className="text-destructive" aria-label={`${row.customer_name || "이름 없음"} 고객 요청 목록에서 삭제`} title="목록에서 삭제" onClick={() => { deleteMutation.reset(); setDeleteTarget(row); }}><Trash2 className="size-5" /></Button>
               </div>
             </div>)}
           </div>
@@ -140,16 +140,16 @@ export function DeletedIntakeRequests() {
     <AlertDialog open={!!deleteTarget} onOpenChange={(value) => { if (!value && !deleteMutation.isPending) { setDeleteTarget(null); deleteMutation.reset(); } }}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>고객 요청을 영구 삭제할까요?</AlertDialogTitle>
+          <AlertDialogTitle>복원 목록에서 삭제할까요?</AlertDialogTitle>
           <AlertDialogDescription>
             {deleteTarget?.customer_name || "이름 없음"} · {deleteTarget?.move_date.slice(0, 10) || "이사일 미입력"}<br />
-            삭제 후에는 복원할 수 없습니다. 연결된 정식 견적서나 입금 기록이 있으면 삭제하지 않고 보존합니다.
+            이 요청은 복원 목록에 다시 표시되지 않습니다. 고객 요청 원본과 연결된 견적서·입금·방문 기록은 그대로 보존합니다.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {deleteMutation.isError && <p role="alert" className="text-sm text-destructive">{deleteMutation.error.message}</p>}
         <AlertDialogFooter className="flex-row gap-2">
           <AlertDialogCancel className="mt-0 flex-1" disabled={deleteMutation.isPending}>취소</AlertDialogCancel>
-          <AlertDialogAction className="flex-1 bg-destructive text-destructive-foreground" disabled={deleteMutation.isPending} onClick={(event) => { event.preventDefault(); void submitDelete(); }}>{deleteMutation.isPending ? "삭제 중…" : "영구 삭제"}</AlertDialogAction>
+          <AlertDialogAction className="flex-1 bg-destructive text-destructive-foreground" disabled={deleteMutation.isPending} onClick={(event) => { event.preventDefault(); void submitDelete(); }}>{deleteMutation.isPending ? "삭제 중…" : "목록에서 삭제"}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

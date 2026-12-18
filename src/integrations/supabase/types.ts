@@ -865,6 +865,7 @@ export type Database = {
           last_submitted_at: string | null
           link_revision: number
           owner_seen_at: string | null
+          recovery_dismissed_at: string | null
           second_draft: NonNullable<Json>
           second_submission: NonNullable<Json>
           second_token_enc: string | null
@@ -912,6 +913,7 @@ export type Database = {
           last_submitted_at?: string | null
           link_revision?: number
           owner_seen_at?: string | null
+          recovery_dismissed_at?: string | null
           second_draft?: NonNullable<Json>
           second_submission?: NonNullable<Json>
           second_token_enc?: string | null
@@ -958,6 +960,7 @@ export type Database = {
           last_submitted_at?: string | null
           link_revision?: number
           owner_seen_at?: string | null
+          recovery_dismissed_at?: string | null
           second_draft?: NonNullable<Json>
           second_submission?: NonNullable<Json>
           second_token_enc?: string | null
@@ -2441,6 +2444,10 @@ export type Database = {
       }
       delete_intake_request: { Args: { p_request_id: string }; Returns: Json }
       disable_worker_contact: { Args: { _id: string }; Returns: boolean }
+      dismiss_owner_deleted_intake_request: {
+        Args: { p_request_id: string }
+        Returns: Json
+      }
       ensure_intake_house_link: {
         Args: {
           p_company: string
